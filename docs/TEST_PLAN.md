@@ -7,53 +7,113 @@
 推荐环境：
 
 - Windows 10/11
-- Qt 6.11.1 MinGW 64-bit（Qt 6.5+ 可编译；实时播放 PCM 频谱需要 Qt 6.8+）
+- VS Code，安装 `CMake Tools` 和 `C/C++` 扩展
+- Qt 6.11.1 MinGW 64-bit（Qt 6.5+ 可编译；实时 PCM 频谱需要 Qt 6.8+）
 - CMake 3.19+
 - Ninja
-- `ffmpeg.exe` 位于仓库上级 `big homework`，或通过 `AURORA_FFMPEG` 指定
+- `music-player/ffmpeg.exe`，仅用于转码
 
 测试素材：
 
-- `../data`：用户本地的 5 首 MP3 与同名 LRC，不提交到 Git
+- `../data1`、`../data2`：本地 MP3、LRC 和配套 MP4，不提交到 Git
 - `test_media/Aurora Test Signal.wav`：项目自带的 CC0 测试信号
-- `test_media/Aurora Test Signal.lrc`：与测试信号对应的自备歌词
-- MV 加分项可额外准备一个合法短 MP4/MKV，并让它与音频同目录、同主文件名，例如 `Song.mp3 + Song.mp4` 或 `Song.mp3 + Song-MV.mp4`
+- `test_media/Aurora Test Signal.lrc`：与测试信号对应的自制歌词
 
-开始前确认：
+录屏前先确认：
 
 ```powershell
 cd "D:\SJTU\13B\Program_Design_Practice\big homework\music-player"
-Test-Path ..\ffmpeg.exe
-Get-ChildItem ..\data
+Test-Path .\ffmpeg.exe
+Get-ChildItem ..\data1
+Get-ChildItem ..\data2
 ```
 
-## 1. 从零构建
+预期：FFmpeg 返回 `True`，两个测试数据目录均能列出文件。
 
-使用独立的 `build-test`，不覆盖平时使用的 `build`：
+建议按本文顺序连续录制：从零构建 -> 自动测试 -> Reset -> M1-M9 -> 歌单与加分项。构建输出、关键按钮状态、时间跳转和转码完成提示应尽量保留在画面中。
 
-```powershell
-cmake -S . -B build-test -G Ninja `
-  -DCMAKE_BUILD_TYPE=Debug `
-  -DCMAKE_PREFIX_PATH=D:/Qt/6.11.1/mingw_64 `
-  -DCMAKE_MAKE_PROGRAM=D:/Qt/Tools/Ninja/ninja.exe `
-  -DCMAKE_CXX_COMPILER=D:/Qt/Tools/mingw1310_64/bin/g++.exe
+## 1. 使用 VS Code 从零构建和运行（8 分）
 
-cmake --build build-test --parallel 4
+### 1.1 打开正确目录
+
+关闭旧工程窗口，然后在 VS Code 中直接打开：
+
+```text
+D:\SJTU\13B\Program_Design_Practice\big homework\music-player
+```
+
+不要打开 `big homework` 上级目录，否则 CMake Tools 可能把构建目录放到项目外部，不利于录屏说明。
+
+### 1.2 选择 Qt Kit
+
+1. 按 `Ctrl+Shift+P`。
+2. 执行 `CMake: Select a Kit`。
+3. 选择 D 盘 Qt 对应的 MinGW Kit，例如 Qt 6.11.1 / MinGW 13.1。
+4. 若列表中没有该 Kit，先执行 `CMake: Scan for Kits`，再重新选择。
+
+不要选择 MSVC Kit，因为当前验收环境和 Qt 安装使用的是 MinGW。
+
+### 1.3 Configure
+
+按 `Ctrl+Shift+P`，执行：
+
+```text
+CMake: Configure
 ```
 
 预期：
 
-- 配置和编译退出码为 0
-- 生成 `build-test/AuroraPlayer.exe`
-- 没有 C++ 编译警告
-- 满足评分项“能编译、能运行”
+- CMake 找到 Qt6 Core、Gui、Widgets、Multimedia、MultimediaWidgets 和 Test。
+- 配置过程无 error。
+- 项目根目录下生成或更新 `build/`。
+
+若要录制“真正从零构建”，先执行：
+
+```text
+CMake: Delete Cache and Reconfigure
+```
+
+### 1.4 Build
+
+按 `Ctrl+Shift+P`，执行：
+
+```text
+CMake: Build
+```
+
+预期：
+
+- 编译和链接成功。
+- 生成主程序目标 `AuroraPlayer`。
+- 同时生成测试目标 `AuroraCoreTests` 和 `AuroraWidgetTests`。
+- 没有 C++ 编译错误。
+
+### 1.5 Run
+
+1. 在 VS Code 状态栏把运行目标设为 `AuroraPlayer`。
+2. 点击运行按钮，或执行 `CMake: Run Without Debugging`。
+3. 确认主窗口正常显示。
+
+不要选择 `AuroraCoreTests` 或 `AuroraWidgetTests` 作为主程序，它们只用于自动测试。
+
+通过标准：一次 Configure、Build、Run 成功，程序能正常启动，满足 PDF“能编译、能运行”8 分。
 
 ## 2. 自动化测试
 
+构建完成后执行：
+
+```text
+Ctrl+Shift+P -> CMake: Run Tests
+```
+
+如果当前版本的 CMake Tools 没显示该命令，可在 VS Code 的项目根目录终端执行：
+
 ```powershell
 $env:PATH = "D:\Qt\6.11.1\mingw_64\bin;D:\Qt\Tools\mingw1310_64\bin;" + $env:PATH
-ctest --test-dir build-test --output-on-failure
+ctest --test-dir build --output-on-failure
 ```
+
+如果状态栏显示的 Build Directory 不是 `build`，将命令中的 `build` 换成实际目录。
 
 预期：
 
@@ -76,11 +136,7 @@ gui_smoke        Passed
 
 ## 3. 测试前重置
 
-运行：
-
-```powershell
-.\build-test\AuroraPlayer.exe
-```
+运行方式：通过 CMake Tools 运行 `AuroraPlayer`。
 
 操作：
 
@@ -89,7 +145,7 @@ gui_smoke        Passed
 3. 确认原曲库和设置没有变化。
 4. 再次点击 `Reset`，选择 `Yes`。
 5. 检查总曲库、自建歌单、歌词偏移、断点、搜索内容和主题状态被重置。
-6. 在资源管理器中检查 `../data`，音乐文件必须仍然存在。
+6. 在资源管理器中检查 `../data1` 和 `../data2`，媒体文件必须仍然存在。
 
 预期：Reset 只清空应用记录和设置，绝不删除、移动或修改本地媒体文件。
 
@@ -97,14 +153,15 @@ gui_smoke        Passed
 
 ### M1 扫描歌曲、播放列表和持久化（9 分）
 
-1. 点击 `Add folder`，选择 `../data`。
-2. 检查 5 首歌全部出现，列表没有重复项。
+1. 点击 `Add folder`，先选择 `../data1`。
+2. 检查其中 3 首歌曲全部出现，配套 MP4 不应被重复显示成另一首歌。
 3. 双击任意歌曲，确认能够播放。
 4. 关闭程序后重新启动，不点击 `Rescan`。
-5. 确认 5 首歌仍然存在。
-6. 再次添加同一个 `../data`，确认数量不增加。
-7. 点击 `Add folder` 添加 `test_media`，确认 WAV 能合并进入曲库。
-8. 点击 `Rescan`，确认所有已记录的根目录被重新扫描。
+5. 确认这 3 首歌仍然存在。
+6. 再次添加同一个 `../data1`，确认数量不增加。
+7. 点击 `Add folder` 添加 `../data2`，确认总曲库增加到 5 首歌。
+8. 点击 `Add folder` 添加 `test_media`，确认 WAV 能合并进入曲库。
+9. 点击 `Rescan`，确认所有已记录的根目录被重新扫描。
 
 通过标准：递归扫描、去重、双击播放、多个根目录合并、关闭重启后直接恢复曲库。
 
@@ -121,7 +178,7 @@ gui_smoke        Passed
 
 ### M3 当前歌曲信息（4 分）
 
-1. 播放 `../data` 中带 ID3 标签和封面的 MP3。
+1. 播放 `../data1` 或 `../data2` 中带 ID3 标签和封面的 MP3。
 2. 检查标题、歌手、专辑和封面是否来自媒体标签。
 3. 播放 `test_media/Aurora Test Signal.wav`。
 4. 检查无标签时才回退到文件名。
@@ -304,7 +361,7 @@ git check-ignore -v --no-index private.mp3 private.lrc ffmpeg.exe
 
 - 包含完整源码、`CMakeLists.txt`、README、设计说明、测试计划、截图
 - 包含 `test_media/Aurora Test Signal.wav/.lrc` 和许可证
-- 不包含 `../data` 中的私人音乐和歌词
+- 不包含 `../data1`、`../data2` 中的私人音乐、歌词和视频
 - 不包含 `build/`、`.tmp-*`、`ffmpeg.exe`、IDE 配置和压缩包
 - 源码字符串、注释和标识符使用英文，中文只出现在文档、LRC 或媒体标签
 - 演示截图至少覆盖播放/歌词、拖动跳转、转码、双语黑胶、暂停状态、PCM/FFT、歌单控件、无黑框下拉弹层和 Audio/MV 单曲切换
@@ -316,6 +373,6 @@ git check-ignore -v --no-index private.mp3 private.lrc ffmpeg.exe
 - PCM/FFT：包络振幅区分、180 Hz/1800 Hz 频带定位、440 Hz 播放缓冲频谱自动测试通过。
 - 曲库重置：保存空 LibraryData 后，歌曲、根目录、自建歌单和歌词偏移全部为空。
 - 原生 Windows 视觉检查：`Volume` 手柄完整；两排歌单按钮无裁切；`All library` 弹层黑条已消失。
-- 真实 `data/Bad Apple!! feat. nomico.mp3`：标签、960x960 封面、双语 LRC、黑胶和实时 FFT 验收通过。
+- 真实 `../data1/Bad Apple!! feat. nomico.mp3`：标签、960x960 封面、双语 LRC、黑胶和实时 FFT 验收通过。
 - FFmpeg 8.1.2：CC0 WAV 转 MP3 成功，输出可播放，界面保持响应。
 - 音频/MV 配对：`Aurora Test Signal.wav + Aurora Test Signal-MV.mp4` 扫描后只生成 1 个 Track；切到 MV 后 `Audio` 回切按钮可见，时间从 6 秒附近继续到 8 秒，自动测试与原生 Windows 验收通过。
