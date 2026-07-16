@@ -18,6 +18,7 @@ private slots:
     void parsesBilingualLyricsAsSynchronizedBlocks();
     void playlistDeduplicatesFiltersAndCyclesModes();
     void scannerRecursesAndAcceptsSupportedFormats();
+    void scannerReadsMp3MetadataBeforePlayback();
     void scannerPairsAudioAndMvWithoutDuplicateTrack();
     void libraryPersistenceRoundTrip();
     void libraryPersistenceCanBeReset();
@@ -128,6 +129,53 @@ void CoreTests::scannerRecursesAndAcceptsSupportedFormats()
     const QVector<Track> tracks = LibraryRepository::scanDirectory(temporary.path());
     QCOMPARE(tracks.size(), 1);
     QVERIFY(tracks.first().path.endsWith("sample.mp3"));
+}
+
+void CoreTests::scannerReadsMp3MetadataBeforePlayback()
+{
+    QTemporaryDir temporary;
+    QVERIFY(temporary.isValid());
+    QDir root(temporary.path());
+
+    const auto textFrame = [](const QByteArray &id, const QString &text) {
+        const QByteArray payload = QByteArray(1, char(3)) + text.toUtf8();
+        QByteArray frame = id;
+        const quint32 size = payload.size();
+        frame.append(char((size >> 24) & 0xFF));
+        frame.append(char((size >> 16) & 0xFF));
+        frame.append(char((size >> 8) & 0xFF));
+        frame.append(char(size & 0xFF));
+        frame.append(QByteArray(2, '\0'));
+        frame.append(payload);
+        return frame;
+    };
+    QByteArray frames;
+    frames += textFrame("TIT2", QString::fromUtf8("Imported title"));
+    frames += textFrame("TPE1", QString::fromUtf8("Imported artist"));
+    frames += textFrame("TALB", QString::fromUtf8("Imported album"));
+
+    QByteArray header("ID3", 3);
+    header.append(char(3));
+    header.append(char(0));
+    header.append(char(0));
+    const quint32 tagSize = frames.size();
+    header.append(char((tagSize >> 21) & 0x7F));
+    header.append(char((tagSize >> 14) & 0x7F));
+    header.append(char((tagSize >> 7) & 0x7F));
+    header.append(char(tagSize & 0x7F));
+
+    QFile mp3(root.filePath("tagged.mp3"));
+    QVERIFY(mp3.open(QIODevice::WriteOnly));
+    mp3.write(header);
+    mp3.write(frames);
+    mp3.write(QByteArray(64, '\0'));
+    mp3.close();
+
+    const QVector<Track> tracks = LibraryRepository::scanDirectory(temporary.path());
+    QCOMPARE(tracks.size(), 1);
+    QCOMPARE(tracks.first().title, QString("Imported title"));
+    QCOMPARE(tracks.first().artist, QString("Imported artist"));
+    QCOMPARE(tracks.first().album, QString("Imported album"));
 }
 
 void CoreTests::scannerPairsAudioAndMvWithoutDuplicateTrack()

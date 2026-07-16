@@ -20,9 +20,13 @@ class QListWidgetItem;
 class QProgressBar;
 class QPushButton;
 class QSlider;
+class QSplitter;
 class QStackedWidget;
 class QToolButton;
-class QVideoWidget;
+class QVBoxLayout;
+class QResizeEvent;
+class QTimer;
+class VideoSurfaceWidget;
 
 class MainWindow : public QMainWindow
 {
@@ -36,6 +40,7 @@ public:
     void pauseDemoPlayback();
     void showDemoLyricsBrowsing();
     void showDemoPlaylistPopup();
+    void showDemoLibraryAwayFromCurrent();
     void showDemoMv();
     void startDemoTranscode(const QString &outputDirectory);
     bool saveScreenshot(const QString &path);
@@ -44,6 +49,7 @@ public:
 
 protected:
     void closeEvent(QCloseEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private slots:
     void chooseFolder();
@@ -78,6 +84,14 @@ private:
     void restoreSession();
     void saveSession();
     void applyTheme(const QString &theme);
+    void updateMediaIcons();
+    void updateResponsiveLayout();
+    void updateTrackListPlaybackState();
+    void updateLocateCurrentButton();
+    void locateCurrentTrack();
+    void beginVideoReveal(const QString &sourcePath, bool resumePlayback);
+    void revealVideo();
+    void cancelVideoReveal();
     void updateModeButton();
     void updateLyricsOffsetLabel();
     void updateNowPlaying(const Track *track);
@@ -99,27 +113,42 @@ private:
     bool m_sliderDragging = false;
     bool m_playingMv = false;
     bool m_resumeAfterMediaSwitch = false;
+    bool m_waitingForVideoFrame = false;
+    bool m_videoRevealArmed = false;
+    bool m_pauseAfterVideoReveal = false;
     qint64 m_restorePositionMs = -1;
     qint64 m_mediaSwitchPositionMs = -1;
     QString m_theme = "dark";
+    QString m_videoRevealSource;
 
     QLineEdit *m_searchEdit = nullptr;
     QComboBox *m_playlistSelector = nullptr;
     QListWidget *m_trackList = nullptr;
     QLabel *m_libraryCountLabel = nullptr;
+    QToolButton *m_locateCurrentButton = nullptr;
     TurntableWidget *m_turntableWidget = nullptr;
     QLabel *m_titleLabel = nullptr;
     QLabel *m_artistAlbumLabel = nullptr;
     QLabel *m_timeLabel = nullptr;
     QLabel *m_lyricsOffsetLabel = nullptr;
     QLabel *m_transcodeStatusLabel = nullptr;
+    QLabel *m_nowPlayingLabel = nullptr;
+    QSplitter *m_splitter = nullptr;
+    QVBoxLayout *m_playerLayout = nullptr;
     QStackedWidget *m_mediaStack = nullptr;
-    QVideoWidget *m_videoWidget = nullptr;
+    VideoSurfaceWidget *m_videoWidget = nullptr;
+    QWidget *m_videoLoadingPage = nullptr;
+    QLabel *m_videoLoadingLabel = nullptr;
+    QTimer *m_videoRevealTimer = nullptr;
     WaveformWidget *m_waveformWidget = nullptr;
     LyricsWidget *m_lyricsWidget = nullptr;
     QSlider *m_progressSlider = nullptr;
     QSlider *m_volumeSlider = nullptr;
+    QComboBox *m_rpmSelector = nullptr;
+    QToolButton *m_previousButton = nullptr;
     QToolButton *m_playButton = nullptr;
+    QToolButton *m_stopButton = nullptr;
+    QToolButton *m_nextButton = nullptr;
     QPushButton *m_modeButton = nullptr;
     QPushButton *m_mediaVersionButton = nullptr;
     QPushButton *m_rendererButton = nullptr;

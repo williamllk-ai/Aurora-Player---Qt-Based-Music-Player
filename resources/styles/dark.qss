@@ -114,6 +114,29 @@ QToolButton#playButton {
 QToolButton#playButton:hover {
     background: #9278FF;
 }
+QToolButton[action="locateCurrent"] {
+    padding: 0;
+    border-radius: 14px;
+    background: #242130;
+    border-color: #5F5578;
+    color: #D9D1FF;
+    font-size: 18px;
+}
+QToolButton[action="locateCurrent"]:hover {
+    background: #6F52E8;
+    color: #FFFFFF;
+}
+QWidget#videoLoadingPage {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+                                stop:0 #211E35, stop:0.5 #14151D, stop:1 #2B1B2D);
+    border: 1px solid #343047;
+    border-radius: 18px;
+}
+QLabel#videoLoadingLabel {
+    color: #BDB4DA;
+    font-size: 14px;
+    font-weight: 600;
+}
 QLineEdit {
     selection-background-color: #7C5CFC;
 }
@@ -163,6 +186,9 @@ QSlider::groove:horizontal {
     background: #343644;
     border-radius: 2px;
 }
+QSlider {
+    min-height: 28px;
+}
 QSlider::sub-page:horizontal {
     background: #7C5CFC;
     border-radius: 2px;
@@ -185,9 +211,15 @@ QProgressBar::chunk {
     background: #7C5CFC;
     border-radius: 3px;
 }
-QSplitter::handle {
-    background: transparent;
+QSplitter#mainSplitter::handle:horizontal {
+    background: #292B38;
     width: 10px;
+    margin: 20px 4px;
+    border-radius: 1px;
+}
+QSplitter#mainSplitter::handle:horizontal:hover,
+QSplitter#mainSplitter::handle:horizontal:pressed {
+    background: #7C5CFC;
 }
 QScrollBar:vertical {
     background: transparent;

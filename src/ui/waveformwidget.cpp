@@ -8,7 +8,7 @@
 WaveformWidget::WaveformWidget(QWidget *parent)
     : QWidget(parent)
 {
-    setMinimumHeight(108);
+    setMinimumHeight(76);
     setCursor(Qt::PointingHandCursor);
     m_animationTimer = new QTimer(this);
     m_animationTimer->setInterval(30);

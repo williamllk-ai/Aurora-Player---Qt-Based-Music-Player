@@ -63,7 +63,6 @@ Track Track::fromPath(const QString &filePath)
     QFileInfo info(filePath);
     Track track;
     track.path = info.absoluteFilePath();
-    track.title = info.completeBaseName();
     track.video = videoExtensions.contains(info.suffix().toLower());
     return track;
 }

@@ -60,6 +60,177 @@ QString pairingKey(const QString &path, bool removeVideoSuffix)
     const QFileInfo info(path);
     return info.absolutePath().toCaseFolded() + "\n" + normalizedStem(path, removeVideoSuffix);
 }
+
+quint32 syncSafeInteger(const char *bytes)
+{
+    return (static_cast<quint8>(bytes[0]) << 21)
+         | (static_cast<quint8>(bytes[1]) << 14)
+         | (static_cast<quint8>(bytes[2]) << 7)
+         | static_cast<quint8>(bytes[3]);
+}
+
+quint32 bigEndianInteger(const char *bytes)
+{
+    return (static_cast<quint8>(bytes[0]) << 24)
+         | (static_cast<quint8>(bytes[1]) << 16)
+         | (static_cast<quint8>(bytes[2]) << 8)
+         | static_cast<quint8>(bytes[3]);
+}
+
+QString cleanTagText(QString text)
+{
+    text.replace(QChar::Null, " / ");
+    return text.simplified();
+}
+
+QString decodeUtf16(const QByteArray &bytes, bool defaultBigEndian)
+{
+    if (bytes.size() < 2)
+        return {};
+    bool bigEndian = defaultBigEndian;
+    qsizetype offset = 0;
+    const quint8 first = static_cast<quint8>(bytes.at(0));
+    const quint8 second = static_cast<quint8>(bytes.at(1));
+    if (first == 0xFE && second == 0xFF) {
+        bigEndian = true;
+        offset = 2;
+    } else if (first == 0xFF && second == 0xFE) {
+        bigEndian = false;
+        offset = 2;
+    }
+
+    QString result;
+    result.reserve((bytes.size() - offset) / 2);
+    for (qsizetype index = offset; index + 1 < bytes.size(); index += 2) {
+        const quint8 high = static_cast<quint8>(bytes.at(index));
+        const quint8 low = static_cast<quint8>(bytes.at(index + 1));
+        const ushort value = bigEndian ? static_cast<ushort>((high << 8) | low)
+                                       : static_cast<ushort>((low << 8) | high);
+        result.append(QChar(value));
+    }
+    return cleanTagText(result);
+}
+
+QString decodeId3Text(const QByteArray &payload)
+{
+    if (payload.isEmpty())
+        return {};
+    const quint8 encoding = static_cast<quint8>(payload.at(0));
+    const QByteArray text = payload.mid(1);
+    switch (encoding) {
+    case 0:
+        return cleanTagText(QString::fromLatin1(text));
+    case 1:
+        return decodeUtf16(text, false);
+    case 2:
+        return decodeUtf16(text, true);
+    case 3:
+        return cleanTagText(QString::fromUtf8(text));
+    default:
+        return {};
+    }
+}
+
+void assignTextFrame(Track &track, const QByteArray &frameId, const QByteArray &payload)
+{
+    const QString value = decodeId3Text(payload);
+    if (value.isEmpty())
+        return;
+    if (frameId == "TIT2" || frameId == "TT2")
+        track.title = value;
+    else if (frameId == "TPE1" || frameId == "TPE2"
+             || frameId == "TP1" || frameId == "TP2") {
+        if (track.artist.isEmpty())
+            track.artist = value;
+    } else if (frameId == "TALB" || frameId == "TAL") {
+        track.album = value;
+    }
+}
+
+void readId3v1(QFile &file, Track &track)
+{
+    if (file.size() < 128 || !file.seek(file.size() - 128))
+        return;
+    const QByteArray tag = file.read(128);
+    if (tag.size() != 128 || tag.left(3) != "TAG")
+        return;
+    const auto field = [&tag](int offset, int length) {
+        QByteArray value = tag.mid(offset, length);
+        while (!value.isEmpty() && (value.endsWith('\0') || value.endsWith(' ')))
+            value.chop(1);
+        return QString::fromLatin1(value).trimmed();
+    };
+    if (track.title.isEmpty())
+        track.title = field(3, 30);
+    if (track.artist.isEmpty())
+        track.artist = field(33, 30);
+    if (track.album.isEmpty())
+        track.album = field(63, 30);
+}
+
+void readMp3Metadata(const QString &path, Track &track)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    const QByteArray header = file.read(10);
+    if (header.size() == 10 && header.left(3) == "ID3") {
+        const int version = static_cast<quint8>(header.at(3));
+        const quint8 flags = static_cast<quint8>(header.at(5));
+        const quint32 declaredSize = syncSafeInteger(header.constData() + 6);
+        const qsizetype tagSize = qMin<quint32>(declaredSize, 16U * 1024U * 1024U);
+        QByteArray tag = file.read(tagSize);
+        qsizetype offset = 0;
+        if ((flags & 0x40) && tag.size() >= 4) {
+            const quint32 extendedSize = version == 4
+                ? syncSafeInteger(tag.constData())
+                : bigEndianInteger(tag.constData()) + 4;
+            offset = qMin<qsizetype>(extendedSize, tag.size());
+        }
+
+        while (offset < tag.size()) {
+            QByteArray frameId;
+            quint32 frameSize = 0;
+            qsizetype headerSize = 0;
+            if (version == 2) {
+                if (offset + 6 > tag.size())
+                    break;
+                frameId = tag.mid(offset, 3);
+                frameSize = (static_cast<quint8>(tag.at(offset + 3)) << 16)
+                          | (static_cast<quint8>(tag.at(offset + 4)) << 8)
+                          | static_cast<quint8>(tag.at(offset + 5));
+                headerSize = 6;
+            } else {
+                if (offset + 10 > tag.size())
+                    break;
+                frameId = tag.mid(offset, 4);
+                frameSize = version == 4
+                    ? syncSafeInteger(tag.constData() + offset + 4)
+                    : bigEndianInteger(tag.constData() + offset + 4);
+                headerSize = 10;
+            }
+            if (frameId.trimmed().isEmpty() || frameSize == 0)
+                break;
+            const qsizetype payloadOffset = offset + headerSize;
+            if (frameSize > static_cast<quint32>(tag.size() - payloadOffset))
+                break;
+            if (frameId.startsWith('T'))
+                assignTextFrame(track, frameId, tag.mid(payloadOffset, frameSize));
+            offset = payloadOffset + frameSize;
+            if (!track.title.isEmpty() && !track.artist.isEmpty() && !track.album.isEmpty())
+                break;
+        }
+    }
+    readId3v1(file, track);
+}
+
+Track trackFromMediaPath(const QString &path)
+{
+    Track track = Track::fromPath(path);
+    if (QFileInfo(path).suffix().compare("mp3", Qt::CaseInsensitive) == 0)
+        readMp3Metadata(path, track);
+    return track;
+}
 }
 
 LibraryRepository::LibraryRepository(QObject *parent)
@@ -179,7 +350,7 @@ QVector<Track> LibraryRepository::scanDirectory(const QString &directory)
     while (iterator.hasNext()) {
         const QString path = iterator.next();
         if (isAudioFile(path))
-            audioTracks.push_back(Track::fromPath(path));
+            audioTracks.push_back(trackFromMediaPath(path));
         else if (isVideoFile(path))
             videoPaths.push_back(QFileInfo(path).absoluteFilePath());
     }
@@ -204,7 +375,7 @@ QVector<Track> LibraryRepository::scanDirectory(const QString &directory)
         if (selectedAudio >= 0)
             audioTracks[selectedAudio].mvPath = videoPath;
         else
-            standaloneVideos.push_back(Track::fromPath(videoPath));
+            standaloneVideos.push_back(trackFromMediaPath(videoPath));
     }
 
     QVector<Track> result = audioTracks;

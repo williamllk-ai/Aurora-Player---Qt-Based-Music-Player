@@ -14,7 +14,7 @@ constexpr int returnDelayMs = 3000;
 LyricsWidget::LyricsWidget(QWidget *parent)
     : QWidget(parent), m_renderer(std::make_unique<KaraokeLyricsRenderer>())
 {
-    setMinimumSize(360, 440);
+    setMinimumSize(250, 300);
     setMouseTracking(true);
     setAttribute(Qt::WA_OpaquePaintEvent);
     m_returnTimer.setSingleShot(true);

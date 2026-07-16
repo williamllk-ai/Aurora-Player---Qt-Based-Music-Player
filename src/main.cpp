@@ -12,7 +12,7 @@ int main(int argc, char *argv[])
     QApplication application(argc, argv);
     QCoreApplication::setOrganizationName("SJTU");
     QCoreApplication::setApplicationName("AuroraPlayer");
-    QCoreApplication::setApplicationVersion("1.0.0");
+    QCoreApplication::setApplicationVersion("1.1.0");
     QSettings::setDefaultFormat(QSettings::IniFormat);
     application.setStyle("Fusion");
 
@@ -32,6 +32,17 @@ int main(int argc, char *argv[])
     }
 
     MainWindow window;
+    const QString requestedWindowSize = qEnvironmentVariable("AURORA_WINDOW_SIZE").trimmed();
+    const QStringList sizeParts = requestedWindowSize.toLower().split('x');
+    if (sizeParts.size() == 2) {
+        bool widthOk = false;
+        bool heightOk = false;
+        const int requestedWidth = sizeParts.at(0).toInt(&widthOk);
+        const int requestedHeight = sizeParts.at(1).toInt(&heightOk);
+        if (widthOk && heightOk)
+            window.resize(qMax(window.minimumWidth(), requestedWidth),
+                          qMax(window.minimumHeight(), requestedHeight));
+    }
     const QString demoDirectory = qEnvironmentVariable("AURORA_DEMO_DIR");
     if (!demoDirectory.isEmpty())
         window.importDirectory(demoDirectory);
@@ -46,6 +57,10 @@ int main(int argc, char *argv[])
         QTimer::singleShot(1700, &window, [&window] { window.showDemoLyricsBrowsing(); });
     if (qEnvironmentVariableIsSet("AURORA_DEMO_PLAYLIST_POPUP"))
         QTimer::singleShot(1500, &window, [&window] { window.showDemoPlaylistPopup(); });
+    if (qEnvironmentVariableIsSet("AURORA_DEMO_SCROLL_LIBRARY"))
+        QTimer::singleShot(1500, &window, [&window] { window.showDemoLibraryAwayFromCurrent(); });
+    if (qEnvironmentVariableIsSet("AURORA_DEMO_PAUSE_BEFORE_MV"))
+        QTimer::singleShot(1500, &window, [&window] { window.pauseDemoPlayback(); });
     if (qEnvironmentVariableIsSet("AURORA_DEMO_MV"))
         QTimer::singleShot(1900, &window, [&window] { window.showDemoMv(); });
     const QString demoTranscodeDirectory = qEnvironmentVariable("AURORA_DEMO_TRANSCODE_DIR");

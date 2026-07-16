@@ -99,6 +99,29 @@ QPushButton#mvButton:hover, QPushButton#mvButton[mvActive="true"] {
     color: #FFFFFF;
 }
 QToolButton#playButton { border-radius: 27px; }
+QToolButton[action="locateCurrent"] {
+    padding: 0;
+    border-radius: 14px;
+    background: #F0ECF8;
+    border-color: #BFB5D8;
+    color: #5C45A8;
+    font-size: 18px;
+}
+QToolButton[action="locateCurrent"]:hover {
+    background: #7052DF;
+    color: #FFFFFF;
+}
+QWidget#videoLoadingPage {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+                                stop:0 #F2EFFA, stop:0.52 #E8E4F1, stop:1 #F8EDF3);
+    border: 1px solid #D4CEE0;
+    border-radius: 18px;
+}
+QLabel#videoLoadingLabel {
+    color: #675F78;
+    font-size: 14px;
+    font-weight: 600;
+}
 QListWidget {
     background: transparent;
     border: 0;
@@ -138,6 +161,9 @@ QSlider::groove:horizontal {
     background: #DAD6E3;
     border-radius: 2px;
 }
+QSlider {
+    min-height: 28px;
+}
 QSlider::sub-page:horizontal { background: #7052DF; border-radius: 2px; }
 QSlider::handle:horizontal {
     background: #FFFFFF;
@@ -149,7 +175,16 @@ QSlider::handle:horizontal {
 }
 QProgressBar { background: #DEDAE8; border: 0; border-radius: 3px; height: 6px; }
 QProgressBar::chunk { background: #7052DF; border-radius: 3px; }
-QSplitter::handle { background: transparent; width: 10px; }
+QSplitter#mainSplitter::handle:horizontal {
+    background: #D7D1E2;
+    width: 10px;
+    margin: 20px 4px;
+    border-radius: 1px;
+}
+QSplitter#mainSplitter::handle:horizontal:hover,
+QSplitter#mainSplitter::handle:horizontal:pressed {
+    background: #7052DF;
+}
 QScrollBar:vertical { background: transparent; width: 8px; }
 QScrollBar::handle:vertical { background: #CBC6D4; border-radius: 4px; min-height: 24px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }

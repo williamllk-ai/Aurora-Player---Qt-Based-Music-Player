@@ -7,16 +7,20 @@
 #include <QPainterPath>
 #include <QPropertyAnimation>
 #include <QRadialGradient>
+#include <QMouseEvent>
+#include <QWheelEvent>
 #include <cmath>
 
 namespace {
-constexpr qreal rotationDurationMs = 18000.0;
+constexpr qreal millisecondsPerMinute = 60000.0;
+constexpr qreal rpmSpeeds[] = {1.5, 3.0, 6.0};
 }
 
 TurntableWidget::TurntableWidget(QWidget *parent)
     : QWidget(parent), m_armAnimation(new QPropertyAnimation(this, "armProgress", this))
 {
-    setMinimumHeight(260);
+    setMinimumHeight(160);
+    setToolTip("Visual rotation speed only; click the RPM label or use the player selector");
     m_rotationTimer.setInterval(16);
     m_rotationTimer.setTimerType(Qt::PreciseTimer);
     connect(&m_rotationTimer, &QTimer::timeout, this, &TurntableWidget::advanceRotation);
@@ -57,9 +61,31 @@ void TurntableWidget::setPlaying(bool playing)
     update();
 }
 
+void TurntableWidget::setLightTheme(bool lightTheme)
+{
+    if (m_lightTheme == lightTheme)
+        return;
+    m_lightTheme = lightTheme;
+    update();
+}
+
+void TurntableWidget::setRotationSpeedRpm(qreal rpm)
+{
+    const qreal bounded = qBound<qreal>(0.5, rpm, 12.0);
+    if (qFuzzyCompare(m_rotationSpeedRpm, bounded))
+        return;
+    m_rotationSpeedRpm = bounded;
+    if (m_playing)
+        m_elapsed.restart();
+    update();
+    emit rotationSpeedChanged(m_rotationSpeedRpm);
+}
+
 bool TurntableWidget::isPlaying() const { return m_playing; }
+bool TurntableWidget::isLightTheme() const { return m_lightTheme; }
 qreal TurntableWidget::rotationAngle() const { return m_rotationAngle; }
 qreal TurntableWidget::armProgress() const { return m_armProgress; }
+qreal TurntableWidget::rotationSpeedRpm() const { return m_rotationSpeedRpm; }
 
 void TurntableWidget::setArmProgress(qreal progress)
 {
@@ -72,8 +98,56 @@ void TurntableWidget::advanceRotation()
     const qint64 elapsedMs = m_elapsed.restart();
     if (elapsedMs <= 0)
         return;
-    m_rotationAngle = std::fmod(m_rotationAngle + elapsedMs * 360.0 / rotationDurationMs, 360.0);
+    const qreal degreesPerMillisecond = m_rotationSpeedRpm * 360.0 / millisecondsPerMinute;
+    m_rotationAngle = std::fmod(m_rotationAngle + elapsedMs * degreesPerMillisecond, 360.0);
     update();
+}
+
+void TurntableWidget::cycleRotationSpeed(int direction)
+{
+    int nearest = 0;
+    qreal smallestDistance = std::abs(m_rotationSpeedRpm - rpmSpeeds[0]);
+    for (int index = 1; index < 3; ++index) {
+        const qreal distance = std::abs(m_rotationSpeedRpm - rpmSpeeds[index]);
+        if (distance < smallestDistance) {
+            smallestDistance = distance;
+            nearest = index;
+        }
+    }
+    const int next = (nearest + (direction >= 0 ? 1 : 2)) % 3;
+    setRotationSpeedRpm(rpmSpeeds[next]);
+}
+
+QRectF TurntableWidget::rpmControlRect() const
+{
+    const QRectF surface = rect().adjusted(2, 2, -2, -2);
+    return QRectF(surface.left() + 12, surface.bottom() - 32, 178, 24);
+}
+
+QString TurntableWidget::rpmLabel() const
+{
+    return QString("%1 RPM").arg(m_rotationSpeedRpm, 0, 'f',
+                                 std::fmod(m_rotationSpeedRpm, 1.0) == 0.0 ? 0 : 1);
+}
+
+void TurntableWidget::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton && rpmControlRect().contains(event->position())) {
+        cycleRotationSpeed();
+        event->accept();
+        return;
+    }
+    QWidget::mousePressEvent(event);
+}
+
+void TurntableWidget::wheelEvent(QWheelEvent *event)
+{
+    if (rpmControlRect().contains(event->position())) {
+        cycleRotationSpeed(event->angleDelta().y() >= 0 ? 1 : -1);
+        event->accept();
+        return;
+    }
+    QWidget::wheelEvent(event);
 }
 
 void TurntableWidget::paintEvent(QPaintEvent *)
@@ -84,28 +158,37 @@ void TurntableWidget::paintEvent(QPaintEvent *)
 
     const QRectF surface = rect().adjusted(2, 2, -2, -2);
     QLinearGradient deckGradient(surface.topLeft(), surface.bottomRight());
-    deckGradient.setColorAt(0.0, QColor("#211E35"));
-    deckGradient.setColorAt(0.46, QColor("#14151D"));
-    deckGradient.setColorAt(1.0, QColor("#2B1B2D"));
-    painter.setPen(QPen(QColor(255, 255, 255, 28), 1));
+    if (m_lightTheme) {
+        deckGradient.setColorAt(0.0, QColor("#F2EFFA"));
+        deckGradient.setColorAt(0.52, QColor("#E8E4F1"));
+        deckGradient.setColorAt(1.0, QColor("#F8EDF3"));
+        painter.setPen(QPen(QColor("#D4CEE0"), 1));
+    } else {
+        deckGradient.setColorAt(0.0, QColor("#211E35"));
+        deckGradient.setColorAt(0.46, QColor("#14151D"));
+        deckGradient.setColorAt(1.0, QColor("#2B1B2D"));
+        painter.setPen(QPen(QColor(255, 255, 255, 28), 1));
+    }
     painter.setBrush(deckGradient);
     painter.drawRoundedRect(surface, 20, 20);
 
-    const qreal radius = qMin(surface.height() * 0.42, surface.width() * 0.34);
-    const QPointF center(surface.left() + surface.width() * 0.43,
-                         surface.top() + surface.height() * 0.53);
+    const qreal captionHeight = surface.height() >= 190.0 ? 30.0 : 20.0;
+    const QRectF recordArea = surface.adjusted(10, 8, -10, -captionHeight);
+    const qreal radius = qMax<qreal>(24.0,
+        qMin(recordArea.height() * 0.47, recordArea.width() * 0.32));
+    const QPointF center(recordArea.center());
     drawRecord(painter, center, radius);
     drawTonearm(painter, center, radius);
 
-    painter.setPen(QColor(255, 255, 255, 72));
+    painter.setPen(m_lightTheme ? QColor(72, 65, 90, 150)
+                                : QColor(255, 255, 255, 92));
     QFont caption("Segoe UI");
-    caption.setPixelSize(10);
-    caption.setLetterSpacing(QFont::AbsoluteSpacing, 2.2);
+    caption.setPixelSize(surface.height() >= 190.0 ? 10 : 9);
+    caption.setLetterSpacing(QFont::AbsoluteSpacing, 1.6);
     painter.setFont(caption);
-    painter.drawText(QRectF(surface.left() + 16, surface.bottom() - 28,
-                            surface.width() - 32, 18),
+    painter.drawText(rpmControlRect(),
                      Qt::AlignLeft | Qt::AlignVCenter,
-                     m_playing ? "33  RPM  /  PLAYING" : "33  RPM  /  PAUSED");
+                     rpmLabel() + (m_playing ? "  ▾  /  PLAYING" : "  ▾  /  PAUSED"));
 }
 
 void TurntableWidget::drawRecord(QPainter &painter, const QPointF &center, qreal radius)
@@ -229,4 +312,3 @@ void TurntableWidget::drawTonearm(QPainter &painter, const QPointF &recordCenter
     painter.drawEllipse(pivot, recordRadius * 0.09, recordRadius * 0.09);
     painter.restore();
 }
-

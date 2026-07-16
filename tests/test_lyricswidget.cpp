@@ -13,6 +13,7 @@ private slots:
     void dragShowsBrowserAndCenterButtonSeeks();
     void browserReturnsToPlaybackAfterTimeout();
     void turntableRotatesAndMovesTonearmWithPlayback();
+    void turntableRpmMatchesRotationAndThemeChangesDeck();
 };
 
 namespace {
@@ -96,6 +97,31 @@ void LyricsWidgetTests::turntableRotatesAndMovesTonearmWithPlayback()
     QTest::qWait(160);
     QVERIFY(std::abs(turntable.rotationAngle() - pausedAngle) < 0.05);
     QTRY_VERIFY_WITH_TIMEOUT(turntable.armProgress() < 0.05, 800);
+}
+
+void LyricsWidgetTests::turntableRpmMatchesRotationAndThemeChangesDeck()
+{
+    TurntableWidget turntable;
+    turntable.resize(520, 320);
+    turntable.setRotationSpeedRpm(6.0);
+    QCOMPARE(turntable.rotationSpeedRpm(), 6.0);
+    turntable.show();
+    QCoreApplication::processEvents();
+
+    turntable.setPlaying(true);
+    QTest::qWait(220);
+    const qreal expectedDegrees = 6.0 * 360.0 * 0.220 / 60.0;
+    QVERIFY(std::abs(turntable.rotationAngle() - expectedDegrees) < 2.0);
+    turntable.setPlaying(false);
+
+    QImage dark(turntable.size(), QImage::Format_ARGB32_Premultiplied);
+    dark.fill(Qt::transparent);
+    turntable.render(&dark);
+    turntable.setLightTheme(true);
+    QImage light(turntable.size(), QImage::Format_ARGB32_Premultiplied);
+    light.fill(Qt::transparent);
+    turntable.render(&light);
+    QVERIFY(qGray(light.pixel(16, 16)) > qGray(dark.pixel(16, 16)) + 70);
 }
 
 QTEST_MAIN(LyricsWidgetTests)

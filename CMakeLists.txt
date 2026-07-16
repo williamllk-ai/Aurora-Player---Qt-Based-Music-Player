@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.19)
 
-project(AuroraPlayer VERSION 1.0.0 LANGUAGES CXX)
+project(AuroraPlayer VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -45,6 +45,8 @@ set(AURORA_APP_SOURCES
     src/ui/waveformwidget.h
     src/ui/turntablewidget.cpp
     src/ui/turntablewidget.h
+    src/ui/videosurfacewidget.cpp
+    src/ui/videosurfacewidget.h
     src/ui/mainwindow.cpp
     src/ui/mainwindow.h
     resources/resources.qrc

@@ -8,6 +8,7 @@
 #include "ui/lyricswidget.h"
 #include "ui/waveformwidget.h"
 #include "ui/turntablewidget.h"
+#include "ui/videosurfacewidget.h"
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -26,10 +27,14 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QIcon>
 #include <QPainter>
+#include <QPainterPath>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QScrollBar>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -38,9 +43,13 @@
 #include <QToolButton>
 #include <QTimer>
 #include <QVBoxLayout>
-#include <QVideoWidget>
+#include <QVideoSink>
+#include <cmath>
+#include <limits>
 
 namespace {
+enum class MediaGlyph { Previous, Play, Pause, Stop, Next };
+
 QFrame *panel(QWidget *parent = nullptr)
 {
     auto *frame = new QFrame(parent);
@@ -48,10 +57,59 @@ QFrame *panel(QWidget *parent = nullptr)
     return frame;
 }
 
-QToolButton *toolButton(QStyle::StandardPixmap icon, const QString &tooltip, QWidget *parent)
+QIcon mediaIcon(MediaGlyph glyph, const QColor &color)
+{
+    QPixmap pixmap(48, 48);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(color);
+
+    const auto triangle = [&painter](qreal left, qreal top, qreal right, qreal bottom,
+                                    bool pointsRight) {
+        QPainterPath path;
+        if (pointsRight) {
+            path.moveTo(left, top);
+            path.lineTo(right, (top + bottom) / 2.0);
+            path.lineTo(left, bottom);
+        } else {
+            path.moveTo(right, top);
+            path.lineTo(left, (top + bottom) / 2.0);
+            path.lineTo(right, bottom);
+        }
+        path.closeSubpath();
+        painter.drawPath(path);
+    };
+
+    switch (glyph) {
+    case MediaGlyph::Previous:
+        painter.drawRoundedRect(QRectF(11, 14, 4, 20), 1, 1);
+        triangle(15, 14, 27, 34, false);
+        triangle(25, 14, 37, 34, false);
+        break;
+    case MediaGlyph::Play:
+        triangle(17, 12, 36, 36, true);
+        break;
+    case MediaGlyph::Pause:
+        painter.drawRoundedRect(QRectF(15, 12, 7, 24), 2, 2);
+        painter.drawRoundedRect(QRectF(27, 12, 7, 24), 2, 2);
+        break;
+    case MediaGlyph::Stop:
+        painter.drawRoundedRect(QRectF(15, 15, 19, 19), 2, 2);
+        break;
+    case MediaGlyph::Next:
+        triangle(11, 14, 23, 34, true);
+        triangle(21, 14, 33, 34, true);
+        painter.drawRoundedRect(QRectF(33, 14, 4, 20), 1, 1);
+        break;
+    }
+    return QIcon(pixmap);
+}
+
+QToolButton *toolButton(const QString &tooltip, QWidget *parent)
 {
     auto *button = new QToolButton(parent);
-    button->setIcon(parent->style()->standardIcon(icon));
     button->setToolTip(tooltip);
     button->setIconSize(QSize(22, 22));
     button->setFixedSize(44, 44);
@@ -80,7 +138,7 @@ void MainWindow::setupUi()
 {
     setWindowTitle("Aurora Player");
     resize(1360, 820);
-    setMinimumSize(1060, 680);
+    setMinimumSize(1000, 640);
 
     auto *central = new QWidget(this);
     central->setObjectName("centralWidget");
@@ -100,10 +158,14 @@ void MainWindow::setupUi()
     header->addWidget(m_themeButton);
     root->addLayout(header);
 
-    auto *splitter = new QSplitter(Qt::Horizontal, central);
-    splitter->setChildrenCollapsible(false);
+    m_splitter = new QSplitter(Qt::Horizontal, central);
+    m_splitter->setObjectName("mainSplitter");
+    m_splitter->setChildrenCollapsible(false);
+    m_splitter->setHandleWidth(10);
+    m_splitter->setOpaqueResize(true);
 
-    auto *libraryPanel = panel(splitter);
+    auto *libraryPanel = panel(m_splitter);
+    libraryPanel->setMinimumWidth(230);
     auto *libraryLayout = new QVBoxLayout(libraryPanel);
     libraryLayout->setContentsMargins(14, 14, 14, 14);
     auto *libraryHeader = new QHBoxLayout;
@@ -111,8 +173,15 @@ void MainWindow::setupUi()
     libraryTitle->setObjectName("sectionLabel");
     m_libraryCountLabel = new QLabel("0 tracks", libraryPanel);
     m_libraryCountLabel->setObjectName("mutedLabel");
+    m_locateCurrentButton = new QToolButton(libraryPanel);
+    m_locateCurrentButton->setText(QString::fromUtf8("⌾"));
+    m_locateCurrentButton->setProperty("action", "locateCurrent");
+    m_locateCurrentButton->setToolTip("Locate the currently playing track");
+    m_locateCurrentButton->setFixedSize(28, 28);
+    m_locateCurrentButton->hide();
     libraryHeader->addWidget(libraryTitle);
     libraryHeader->addStretch();
+    libraryHeader->addWidget(m_locateCurrentButton);
     libraryHeader->addWidget(m_libraryCountLabel);
     libraryLayout->addLayout(libraryHeader);
 
@@ -175,20 +244,33 @@ void MainWindow::setupUi()
     listActionRow->addWidget(m_removeFromListButton);
     libraryLayout->addLayout(listActionRow);
 
-    auto *playerPanel = panel(splitter);
-    auto *playerLayout = new QVBoxLayout(playerPanel);
-    playerLayout->setContentsMargins(22, 18, 22, 18);
-    playerLayout->setSpacing(10);
-    auto *nowPlayingLabel = new QLabel("NOW PLAYING", playerPanel);
-    nowPlayingLabel->setObjectName("sectionLabel");
-    playerLayout->addWidget(nowPlayingLabel);
+    auto *playerPanel = panel(m_splitter);
+    playerPanel->setMinimumWidth(350);
+    m_playerLayout = new QVBoxLayout(playerPanel);
+    m_playerLayout->setContentsMargins(22, 18, 22, 18);
+    m_playerLayout->setSpacing(10);
+    m_nowPlayingLabel = new QLabel("NOW PLAYING", playerPanel);
+    m_nowPlayingLabel->setObjectName("sectionLabel");
+    m_playerLayout->addWidget(m_nowPlayingLabel);
 
     m_mediaStack = new QStackedWidget(playerPanel);
     m_turntableWidget = new TurntableWidget(m_mediaStack);
-    m_videoWidget = new QVideoWidget(m_mediaStack);
+    m_videoWidget = new VideoSurfaceWidget(m_mediaStack);
+    m_videoLoadingPage = new QWidget(m_mediaStack);
+    m_videoLoadingPage->setObjectName("videoLoadingPage");
+    auto *videoLoadingLayout = new QVBoxLayout(m_videoLoadingPage);
+    videoLoadingLayout->setContentsMargins(20, 20, 20, 20);
+    videoLoadingLayout->addStretch();
+    m_videoLoadingLabel = new QLabel("Loading MV...", m_videoLoadingPage);
+    m_videoLoadingLabel->setObjectName("videoLoadingLabel");
+    m_videoLoadingLabel->setAlignment(Qt::AlignCenter);
+    videoLoadingLayout->addWidget(m_videoLoadingLabel);
+    videoLoadingLayout->addStretch();
     m_mediaStack->addWidget(m_turntableWidget);
     m_mediaStack->addWidget(m_videoWidget);
-    playerLayout->addWidget(m_mediaStack, 1);
+    m_mediaStack->addWidget(m_videoLoadingPage);
+    m_mediaStack->setMinimumHeight(160);
+    m_playerLayout->addWidget(m_mediaStack, 1);
 
     m_titleLabel = new QLabel("Choose a track", playerPanel);
     m_titleLabel->setObjectName("trackTitle");
@@ -210,42 +292,49 @@ void MainWindow::setupUi()
     titleRow->addWidget(m_titleLabel);
     titleRow->addWidget(m_mediaVersionButton);
     titleRow->addStretch();
-    playerLayout->addLayout(titleRow);
-    playerLayout->addWidget(m_artistAlbumLabel);
+    m_playerLayout->addLayout(titleRow);
+    m_playerLayout->addWidget(m_artistAlbumLabel);
 
     m_waveformWidget = new WaveformWidget(playerPanel);
-    playerLayout->addWidget(m_waveformWidget);
+    m_playerLayout->addWidget(m_waveformWidget);
 
     m_progressSlider = new QSlider(Qt::Horizontal, playerPanel);
     m_progressSlider->setRange(0, 1000);
-    playerLayout->addWidget(m_progressSlider);
+    m_progressSlider->setMinimumHeight(28);
+    m_playerLayout->addWidget(m_progressSlider);
     m_timeLabel = new QLabel("00:00 / 00:00", playerPanel);
     m_timeLabel->setObjectName("timeLabel");
     m_timeLabel->setAlignment(Qt::AlignCenter);
-    playerLayout->addWidget(m_timeLabel);
+    m_playerLayout->addWidget(m_timeLabel);
 
     auto *controls = new QHBoxLayout;
     controls->setAlignment(Qt::AlignCenter);
-    auto *previousButton = toolButton(QStyle::SP_MediaSkipBackward, "Previous", playerPanel);
-    previousButton->setProperty("action", "previous");
-    m_playButton = toolButton(QStyle::SP_MediaPlay, "Play / pause", playerPanel);
+    m_previousButton = toolButton("Previous", playerPanel);
+    m_previousButton->setProperty("action", "previous");
+    m_playButton = toolButton("Play / pause", playerPanel);
     m_playButton->setObjectName("playButton");
     m_playButton->setFixedSize(54, 54);
-    auto *stopButton = toolButton(QStyle::SP_MediaStop, "Stop", playerPanel);
-    stopButton->setProperty("action", "stop");
-    auto *nextButton = toolButton(QStyle::SP_MediaSkipForward, "Next", playerPanel);
-    nextButton->setProperty("action", "next");
-    controls->addWidget(previousButton);
+    m_stopButton = toolButton("Stop", playerPanel);
+    m_stopButton->setProperty("action", "stop");
+    m_nextButton = toolButton("Next", playerPanel);
+    m_nextButton->setProperty("action", "next");
+    controls->addWidget(m_previousButton);
     controls->addWidget(m_playButton);
-    controls->addWidget(stopButton);
-    controls->addWidget(nextButton);
-    playerLayout->addLayout(controls);
+    controls->addWidget(m_stopButton);
+    controls->addWidget(m_nextButton);
+    m_playerLayout->addLayout(controls);
 
     auto *settingsRow = new QHBoxLayout;
     m_modeButton = new QPushButton("List loop", playerPanel);
     m_modeButton->setToolTip("Cycle list loop, repeat one and shuffle");
     auto *volumeLabel = new QLabel("Volume", playerPanel);
     volumeLabel->setObjectName("mutedLabel");
+    m_rpmSelector = new QComboBox(playerPanel);
+    m_rpmSelector->addItem("Slow · 1.5 RPM", 1.5);
+    m_rpmSelector->addItem("Normal · 3 RPM", 3.0);
+    m_rpmSelector->addItem("Fast · 6 RPM", 6.0);
+    m_rpmSelector->setToolTip("Visual turntable speed; audio playback speed is unchanged");
+    m_rpmSelector->setMaximumWidth(148);
     m_volumeSlider = new QSlider(Qt::Horizontal, playerPanel);
     m_volumeSlider->setRange(0, 100);
     m_volumeSlider->setValue(m_player->volume());
@@ -256,10 +345,11 @@ void MainWindow::setupUi()
     transcodeButton->setProperty("action", "transcode");
     settingsRow->addWidget(m_modeButton);
     settingsRow->addStretch();
+    settingsRow->addWidget(m_rpmSelector);
     settingsRow->addWidget(volumeLabel);
     settingsRow->addWidget(m_volumeSlider);
     settingsRow->addWidget(transcodeButton);
-    playerLayout->addLayout(settingsRow);
+    m_playerLayout->addLayout(settingsRow);
 
     m_transcodeProgress = new QProgressBar(playerPanel);
     m_transcodeProgress->setRange(0, 100);
@@ -270,10 +360,11 @@ void MainWindow::setupUi()
     m_transcodeStatusLabel->setObjectName("mutedLabel");
     m_transcodeStatusLabel->setAlignment(Qt::AlignCenter);
     m_transcodeStatusLabel->hide();
-    playerLayout->addWidget(m_transcodeProgress);
-    playerLayout->addWidget(m_transcodeStatusLabel);
+    m_playerLayout->addWidget(m_transcodeProgress);
+    m_playerLayout->addWidget(m_transcodeStatusLabel);
 
-    auto *lyricsPanel = panel(splitter);
+    auto *lyricsPanel = panel(m_splitter);
+    lyricsPanel->setMinimumWidth(250);
     auto *lyricsLayout = new QVBoxLayout(lyricsPanel);
     lyricsLayout->setContentsMargins(10, 14, 10, 12);
     auto *lyricsHeader = new QHBoxLayout;
@@ -299,17 +390,20 @@ void MainWindow::setupUi()
     lyricsHint->setWordWrap(true);
     lyricsLayout->addWidget(lyricsHint);
 
-    splitter->addWidget(libraryPanel);
-    splitter->addWidget(playerPanel);
-    splitter->addWidget(lyricsPanel);
-    splitter->setStretchFactor(0, 3);
-    splitter->setStretchFactor(1, 5);
-    splitter->setStretchFactor(2, 4);
-    splitter->setSizes({310, 520, 430});
-    root->addWidget(splitter, 1);
+    m_splitter->addWidget(libraryPanel);
+    m_splitter->addWidget(playerPanel);
+    m_splitter->addWidget(lyricsPanel);
+    m_splitter->setStretchFactor(0, 3);
+    m_splitter->setStretchFactor(1, 5);
+    m_splitter->setStretchFactor(2, 4);
+    m_splitter->setSizes({310, 520, 430});
+    root->addWidget(m_splitter, 1);
     setCentralWidget(central);
 
-    m_player->setVideoOutput(m_videoWidget);
+    m_player->setVideoOutput(m_videoWidget->videoSink());
+    m_videoRevealTimer = new QTimer(this);
+    m_videoRevealTimer->setSingleShot(true);
+    m_videoRevealTimer->setInterval(600);
 
     connect(addFolder, &QPushButton::clicked, this, &MainWindow::chooseFolder);
     connect(rescan, &QPushButton::clicked, this, &MainWindow::rescanLibrary);
@@ -321,10 +415,12 @@ void MainWindow::setupUi()
     connect(m_deleteListButton, &QPushButton::clicked,
             this, &MainWindow::deleteCurrentPlaylist);
     connect(resetButton, &QPushButton::clicked, this, &MainWindow::resetLibrary);
-    connect(previousButton, &QToolButton::clicked, this, &MainWindow::playPrevious);
+    connect(m_locateCurrentButton, &QToolButton::clicked,
+            this, &MainWindow::locateCurrentTrack);
+    connect(m_previousButton, &QToolButton::clicked, this, &MainWindow::playPrevious);
     connect(m_playButton, &QToolButton::clicked, m_player, &PlayerController::togglePlayPause);
-    connect(stopButton, &QToolButton::clicked, m_player, &PlayerController::stop);
-    connect(nextButton, &QToolButton::clicked, this, &MainWindow::playNext);
+    connect(m_stopButton, &QToolButton::clicked, m_player, &PlayerController::stop);
+    connect(m_nextButton, &QToolButton::clicked, this, &MainWindow::playNext);
     connect(m_mediaVersionButton, &QPushButton::clicked,
             this, &MainWindow::toggleMediaVersion);
     connect(transcodeButton, &QPushButton::clicked, this, &MainWindow::showTranscodeDialog);
@@ -337,6 +433,8 @@ void MainWindow::connectSignals()
     connect(m_searchEdit, &QLineEdit::textChanged, this, &MainWindow::refreshTrackList);
     connect(m_playlistSelector, &QComboBox::currentTextChanged, this, &MainWindow::refreshTrackList);
     connect(m_trackList, &QListWidget::itemDoubleClicked, this, &MainWindow::playListItem);
+    connect(m_trackList->verticalScrollBar(), &QScrollBar::valueChanged,
+            this, &MainWindow::updateLocateCurrentButton);
     connect(m_playlist, &Playlist::changed, this, [this] {
         if (!m_loading) {
             m_data.tracks = m_playlist->tracks();
@@ -344,12 +442,34 @@ void MainWindow::connectSignals()
         }
         refreshTrackList();
     });
-    connect(m_playlist, &Playlist::currentChanged, this, &MainWindow::refreshTrackList);
+    connect(m_playlist, &Playlist::currentChanged,
+            this, &MainWindow::updateTrackListPlaybackState);
     connect(m_playlist, &Playlist::modeChanged, this, [this] {
         updateModeButton();
         m_settings.setValue("playbackMode", static_cast<int>(m_playlist->mode()));
     });
     connect(m_modeButton, &QPushButton::clicked, m_playlist, &Playlist::cycleMode);
+    connect(m_rpmSelector, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (index < 0)
+            return;
+        const qreal rpm = m_rpmSelector->itemData(index).toDouble();
+        m_turntableWidget->setRotationSpeedRpm(rpm);
+        m_settings.setValue("turntableRpm", rpm);
+    });
+    connect(m_turntableWidget, &TurntableWidget::rotationSpeedChanged, this, [this](qreal rpm) {
+        int matchedIndex = 0;
+        qreal smallestDistance = std::numeric_limits<qreal>::max();
+        for (int index = 0; index < m_rpmSelector->count(); ++index) {
+            const qreal distance = std::abs(m_rpmSelector->itemData(index).toDouble() - rpm);
+            if (distance < smallestDistance) {
+                smallestDistance = distance;
+                matchedIndex = index;
+            }
+        }
+        const QSignalBlocker blocker(m_rpmSelector);
+        m_rpmSelector->setCurrentIndex(matchedIndex);
+        m_settings.setValue("turntableRpm", rpm);
+    });
 
     connect(m_player, &PlayerController::positionChanged, this, &MainWindow::onPositionChanged);
     connect(m_player, &PlayerController::durationChanged, this, &MainWindow::onDurationChanged);
@@ -363,7 +483,7 @@ void MainWindow::connectSignals()
             onDurationChanged(m_player->duration());
     });
     connect(m_player, &PlayerController::playingChanged, this, [this](bool playing) {
-        m_playButton->setIcon(style()->standardIcon(playing ? QStyle::SP_MediaPause : QStyle::SP_MediaPlay));
+        updateMediaIcons();
         const Track *track = m_playlist->currentTrack();
         m_turntableWidget->setPlaying(playing && !m_playingMv && track && !track->video);
         m_waveformWidget->setPlaying(playing);
@@ -377,13 +497,43 @@ void MainWindow::connectSignals()
     connect(m_player, &PlayerController::videoAvailableChanged, this, [this](bool available) {
         const Track *track = m_playlist->currentTrack();
         const bool videoMode = m_playingMv || (track && track->video);
-        m_mediaStack->setCurrentWidget(videoMode && available
-            ? static_cast<QWidget *>(m_videoWidget)
-            : static_cast<QWidget *>(m_turntableWidget));
+        if (!m_waitingForVideoFrame) {
+            m_mediaStack->setCurrentWidget(videoMode && available
+                ? static_cast<QWidget *>(m_videoWidget)
+                : static_cast<QWidget *>(m_turntableWidget));
+        }
         if (videoMode && available)
             statusBar()->showMessage(m_playingMv ? "Paired MV video stream active."
                                                  : "Video stream active.",
                                      5000);
+    });
+    connect(m_videoWidget, &VideoSurfaceWidget::frameReady,
+            this, [this](qint64) {
+                if (!m_waitingForVideoFrame || !m_videoRevealArmed)
+                    return;
+                if (QFileInfo(m_player->sourcePath()).absoluteFilePath().compare(
+                        QFileInfo(m_videoRevealSource).absoluteFilePath(),
+                        Qt::CaseInsensitive) != 0) {
+                    return;
+                }
+                if (m_mediaSwitchPositionMs >= 0)
+                    return;
+                revealVideo();
+            });
+    connect(m_videoRevealTimer, &QTimer::timeout, this, [this] {
+        if (!m_waitingForVideoFrame)
+            return;
+        applyPendingMediaSwitch();
+        // Some Windows multimedia backends can report PlayingState after a
+        // paused audio-to-video source change while producing neither position
+        // updates nor frames. Restarting playback breaks that false-playing state.
+        const QString source = m_player->sourcePath();
+        m_player->pause();
+        QTimer::singleShot(30, this, [this, source] {
+            if (m_waitingForVideoFrame && m_player->sourcePath() == source)
+                m_player->play();
+        });
+        m_videoRevealTimer->start(600);
     });
 
     connect(m_progressSlider, &QSlider::sliderPressed, this, [this] { m_sliderDragging = true; });
@@ -459,13 +609,30 @@ void MainWindow::restoreSession()
 {
     const int mode = m_settings.value("playbackMode", 0).toInt();
     m_playlist->setMode(static_cast<Playlist::Mode>(qBound(0, mode, 2)));
-    m_theme = m_settings.value("theme", "dark").toString();
+    const QString themeOverride = qEnvironmentVariable("AURORA_THEME").trimmed().toLower();
+    m_theme = themeOverride == "dark" || themeOverride == "light"
+        ? themeOverride
+        : m_settings.value("theme", "dark").toString();
     applyTheme(m_theme);
     const bool classic = m_settings.value("classicLyrics", false).toBool();
     m_lyricsWidget->setRenderMode(classic ? LyricsWidget::RenderMode::Classic
                                           : LyricsWidget::RenderMode::Karaoke);
     m_rendererButton->setText("Lyrics: " + m_lyricsWidget->rendererName());
     m_volumeSlider->setValue(m_settings.value("volume", 72).toInt());
+    qreal savedRpm = m_settings.value("turntableRpm", 3.0).toDouble();
+    if (savedRpm > 12.0)
+        savedRpm = 3.0;
+    int rpmIndex = 0;
+    qreal smallestDistance = std::numeric_limits<qreal>::max();
+    for (int index = 0; index < m_rpmSelector->count(); ++index) {
+        const qreal distance = std::abs(m_rpmSelector->itemData(index).toDouble() - savedRpm);
+        if (distance < smallestDistance) {
+            smallestDistance = distance;
+            rpmIndex = index;
+        }
+    }
+    m_rpmSelector->setCurrentIndex(rpmIndex);
+    m_turntableWidget->setRotationSpeedRpm(m_rpmSelector->currentData().toDouble());
 
     const QString lastPath = m_settings.value("lastTrack").toString();
     const int index = m_playlist->indexOfPath(lastPath);
@@ -480,6 +647,7 @@ void MainWindow::saveSession()
 {
     m_settings.setValue("theme", m_theme);
     m_settings.setValue("volume", m_volumeSlider->value());
+    m_settings.setValue("turntableRpm", m_turntableWidget->rotationSpeedRpm());
     m_settings.setValue("classicLyrics", m_lyricsWidget->renderMode() == LyricsWidget::RenderMode::Classic);
     if (m_playlist->currentTrack()) {
         m_settings.setValue("lastTrack", m_playlist->currentTrack()->path);
@@ -493,6 +661,13 @@ void MainWindow::closeEvent(QCloseEvent *event)
 {
     saveSession();
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::resizeEvent(QResizeEvent *event)
+{
+    QMainWindow::resizeEvent(event);
+    updateResponsiveLayout();
+    updateLocateCurrentButton();
 }
 
 void MainWindow::chooseFolder()
@@ -529,10 +704,14 @@ void MainWindow::rescanLibrary()
         for (Track track : LibraryRepository::scanDirectory(root)) {
             const int oldIndex = m_playlist->indexOfPath(track.path);
             if (const Track *oldTrack = m_playlist->trackAt(oldIndex)) {
-                track.title = oldTrack->title;
-                track.artist = oldTrack->artist;
-                track.album = oldTrack->album;
-                track.durationMs = oldTrack->durationMs;
+                if (track.title.isEmpty())
+                    track.title = oldTrack->title;
+                if (track.artist.isEmpty())
+                    track.artist = oldTrack->artist;
+                if (track.album.isEmpty())
+                    track.album = oldTrack->album;
+                if (track.durationMs <= 0)
+                    track.durationMs = oldTrack->durationMs;
             }
             bool duplicate = false;
             for (const Track &existing : scanned) {
@@ -565,6 +744,12 @@ void MainWindow::refreshTrackList()
 {
     if (!m_trackList)
         return;
+    const int previousScroll = m_trackList->verticalScrollBar()->value();
+    QSet<QString> selectedPaths;
+    for (QListWidgetItem *item : m_trackList->selectedItems()) {
+        if (const Track *track = m_playlist->trackAt(item->data(Qt::UserRole).toInt()))
+            selectedPaths.insert(track->path);
+    }
     const bool customCollection = m_playlistSelector->currentIndex() > 0;
     m_removeFromListButton->setEnabled(customCollection);
     m_deleteListButton->setEnabled(customCollection);
@@ -593,12 +778,75 @@ void MainWindow::refreshTrackList()
             tooltip += "\nMV: " + track->mvPath;
         item->setToolTip(tooltip);
         item->setSizeHint(QSize(0, subtitle.isEmpty() ? 42 : 56));
-        if (index == m_playlist->currentIndex()) {
-            item->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
-            item->setSelected(true);
-        }
+        if (index == m_playlist->currentIndex())
+            item->setIcon(mediaIcon(MediaGlyph::Play, m_theme == "dark"
+                                                          ? QColor("#ECECF4")
+                                                          : QColor("#33265C")));
+        item->setSelected(selectedPaths.contains(track->path)
+                          || (selectedPaths.isEmpty() && index == m_playlist->currentIndex()));
     }
     m_libraryCountLabel->setText(QString("%1 / %2 tracks").arg(indices.size()).arg(m_playlist->count()));
+    m_trackList->verticalScrollBar()->setValue(previousScroll);
+    QTimer::singleShot(0, m_trackList, [list = m_trackList, previousScroll] {
+        list->verticalScrollBar()->setValue(previousScroll);
+    });
+    QTimer::singleShot(0, this, &MainWindow::updateLocateCurrentButton);
+}
+
+void MainWindow::updateTrackListPlaybackState()
+{
+    if (!m_trackList)
+        return;
+    const int previousScroll = m_trackList->verticalScrollBar()->value();
+    const QSignalBlocker blocker(m_trackList);
+    for (int row = 0; row < m_trackList->count(); ++row) {
+        QListWidgetItem *item = m_trackList->item(row);
+        const bool current = item->data(Qt::UserRole).toInt() == m_playlist->currentIndex();
+        item->setIcon(current
+            ? mediaIcon(MediaGlyph::Play, m_theme == "dark" ? QColor("#ECECF4")
+                                                             : QColor("#33265C"))
+            : QIcon{});
+        item->setSelected(current);
+    }
+    m_trackList->verticalScrollBar()->setValue(previousScroll);
+    QTimer::singleShot(0, m_trackList, [list = m_trackList, previousScroll] {
+        list->verticalScrollBar()->setValue(previousScroll);
+    });
+    QTimer::singleShot(0, this, &MainWindow::updateLocateCurrentButton);
+}
+
+void MainWindow::updateLocateCurrentButton()
+{
+    if (!m_locateCurrentButton || !m_trackList)
+        return;
+    QListWidgetItem *currentItem = nullptr;
+    for (int row = 0; row < m_trackList->count(); ++row) {
+        QListWidgetItem *item = m_trackList->item(row);
+        if (item->data(Qt::UserRole).toInt() == m_playlist->currentIndex()) {
+            currentItem = item;
+            break;
+        }
+    }
+    if (!currentItem) {
+        m_locateCurrentButton->hide();
+        return;
+    }
+    const QRect itemRect = m_trackList->visualItemRect(currentItem);
+    const QRect visibleRect = m_trackList->viewport()->rect().adjusted(0, 2, 0, -2);
+    m_locateCurrentButton->setVisible(!visibleRect.contains(itemRect));
+}
+
+void MainWindow::locateCurrentTrack()
+{
+    for (int row = 0; row < m_trackList->count(); ++row) {
+        QListWidgetItem *item = m_trackList->item(row);
+        if (item->data(Qt::UserRole).toInt() != m_playlist->currentIndex())
+            continue;
+        m_trackList->scrollToItem(item, QAbstractItemView::PositionAtCenter);
+        m_trackList->setCurrentItem(item);
+        QTimer::singleShot(0, this, &MainWindow::updateLocateCurrentButton);
+        return;
+    }
 }
 
 void MainWindow::playListItem(QListWidgetItem *item)
@@ -613,6 +861,7 @@ void MainWindow::playTrack(int index, bool autoPlay)
     if (!track)
         return;
     m_playingMv = false;
+    cancelVideoReveal();
     m_mediaSwitchPositionMs = -1;
     m_resumeAfterMediaSwitch = false;
     m_playlist->setCurrentIndex(index);
@@ -638,7 +887,6 @@ void MainWindow::playTrack(int index, bool autoPlay)
                                                 : static_cast<QWidget *>(m_turntableWidget));
     if (autoPlay)
         m_player->play();
-    refreshTrackList();
 }
 
 void MainWindow::playPrevious()
@@ -729,14 +977,18 @@ void MainWindow::toggleMediaVersion()
     m_resumeAfterMediaSwitch = m_player->isPlaying();
     m_mediaSwitchPositionMs = m_player->position();
     m_playingMv = !m_playingMv;
-    m_player->load(m_playingMv ? track->mvPath : track->path);
-    m_mediaStack->setCurrentWidget(m_playingMv
-        ? static_cast<QWidget *>(m_videoWidget)
-        : static_cast<QWidget *>(m_turntableWidget));
+    const QString nextSource = m_playingMv ? track->mvPath : track->path;
+    if (m_playingMv)
+        beginVideoReveal(nextSource, m_resumeAfterMediaSwitch);
+    else
+        cancelVideoReveal();
+    m_player->load(nextSource);
+    if (!m_playingMv)
+        m_mediaStack->setCurrentWidget(m_turntableWidget);
     m_turntableWidget->setPlaying(!m_playingMv && m_resumeAfterMediaSwitch);
     updateMediaVersionButton(track);
     statusBar()->showMessage(m_playingMv
-        ? "Switched to the paired MV at the current position."
+        ? "Loading the paired MV at the current position..."
         : "Switched back to the audio turntable at the current position.",
         5000);
 }
@@ -767,14 +1019,64 @@ void MainWindow::applyPendingMediaSwitch()
     const bool resume = m_resumeAfterMediaSwitch;
     m_mediaSwitchPositionMs = -1;
     m_resumeAfterMediaSwitch = false;
+    if (m_playingMv) {
+        m_videoRevealArmed = true;
+        m_pauseAfterVideoReveal = !resume;
+        m_videoLoadingLabel->setText("Opening MV...");
+        m_videoRevealTimer->start();
+    }
     m_player->seek(position);
-    if (resume)
-        m_player->play();
-    const QString source = m_player->sourcePath();
-    QTimer::singleShot(160, this, [this, position, source] {
-        if (m_player->sourcePath() == source)
-            m_player->seek(position);
+    // Changing source while paused does not reliably produce a video frame on
+    // every Qt backend. Decode briefly, then restore pause after the first frame.
+    QTimer::singleShot(0, this, [this, source = m_player->sourcePath()] {
+        if (m_waitingForVideoFrame && m_player->sourcePath() == source)
+            m_player->play();
     });
+    const QString source = m_player->sourcePath();
+    QTimer::singleShot(420, this, [this, position, source] {
+        if (m_player->sourcePath() == source
+            && std::abs(m_player->position() - position) > 1500) {
+            if (m_waitingForVideoFrame) {
+                m_videoLoadingLabel->setText("Aligning video position...");
+            }
+            m_player->seek(position);
+        }
+    });
+}
+
+void MainWindow::beginVideoReveal(const QString &sourcePath, bool resumePlayback)
+{
+    m_waitingForVideoFrame = true;
+    m_videoRevealArmed = true;
+    m_pauseAfterVideoReveal = !resumePlayback;
+    m_videoRevealSource = QFileInfo(sourcePath).absoluteFilePath();
+    m_videoWidget->clearFrame();
+    m_videoRevealTimer->start();
+    m_mediaStack->setCurrentWidget(m_videoWidget);
+}
+
+void MainWindow::revealVideo()
+{
+    if (!m_waitingForVideoFrame)
+        return;
+    m_waitingForVideoFrame = false;
+    m_videoRevealArmed = false;
+    m_videoRevealTimer->stop();
+    m_mediaStack->setCurrentWidget(m_videoWidget);
+    if (m_pauseAfterVideoReveal)
+        m_player->pause();
+    m_pauseAfterVideoReveal = false;
+    statusBar()->showMessage("MV ready.", 3000);
+}
+
+void MainWindow::cancelVideoReveal()
+{
+    m_waitingForVideoFrame = false;
+    m_videoRevealArmed = false;
+    m_pauseAfterVideoReveal = false;
+    m_videoRevealSource.clear();
+    if (m_videoRevealTimer)
+        m_videoRevealTimer->stop();
 }
 
 void MainWindow::updateNowPlaying(const Track *track)
@@ -1008,12 +1310,15 @@ void MainWindow::resetLibrary()
     m_mediaSwitchPositionMs = -1;
     m_resumeAfterMediaSwitch = false;
     m_playingMv = false;
+    cancelVideoReveal();
 
     m_settings.clear();
     m_settings.sync();
     m_theme = "dark";
     applyTheme(m_theme);
     m_volumeSlider->setValue(72);
+    m_rpmSelector->setCurrentIndex(1);
+    m_turntableWidget->setRotationSpeedRpm(3.0);
     m_searchEdit->clear();
     m_lyricsWidget->setRenderMode(LyricsWidget::RenderMode::Karaoke);
     m_lyricsWidget->setUserOffset(0);
@@ -1071,6 +1376,38 @@ void MainWindow::applyTheme(const QString &theme)
     if (file.open(QIODevice::ReadOnly))
         qApp->setStyleSheet(QString::fromUtf8(file.readAll()));
     m_themeButton->setText(theme == "dark" ? "Light theme" : "Dark theme");
+    m_turntableWidget->setLightTheme(theme == "light");
+    updateMediaIcons();
+    updateTrackListPlaybackState();
+}
+
+void MainWindow::updateMediaIcons()
+{
+    const QColor secondary = m_theme == "dark" ? QColor("#ECECF4") : QColor("#29243C");
+    const QColor accent = QColor("#111118");
+    m_previousButton->setIcon(mediaIcon(MediaGlyph::Previous, secondary));
+    m_stopButton->setIcon(mediaIcon(MediaGlyph::Stop, secondary));
+    m_nextButton->setIcon(mediaIcon(MediaGlyph::Next, secondary));
+    m_playButton->setIcon(mediaIcon(m_player->isPlaying() ? MediaGlyph::Pause : MediaGlyph::Play,
+                                    accent));
+}
+
+void MainWindow::updateResponsiveLayout()
+{
+    if (!m_playerLayout || !m_mediaStack || !m_waveformWidget)
+        return;
+    const bool compact = height() < 760;
+    const bool veryCompact = height() < 660;
+    m_playerLayout->setContentsMargins(compact ? 16 : 22,
+                                       compact ? 12 : 18,
+                                       compact ? 16 : 22,
+                                       compact ? 12 : 18);
+    m_playerLayout->setSpacing(compact ? 6 : 10);
+    m_turntableWidget->setMinimumHeight(compact ? 150 : 240);
+    m_mediaStack->setMinimumHeight(compact ? 150 : 240);
+    m_waveformWidget->setMinimumHeight(compact ? 76 : 108);
+    m_waveformWidget->setMaximumHeight(compact ? 92 : QWIDGETSIZE_MAX);
+    m_waveformWidget->setVisible(!veryCompact);
 }
 
 void MainWindow::toggleLyricsRenderer()
@@ -1135,6 +1472,16 @@ bool MainWindow::uiContractValid() const
         && hasAction("toggleMv")
         && m_volumeSlider
         && m_volumeSlider->minimumHeight() >= 28
+        && m_progressSlider
+        && m_progressSlider->minimumHeight() >= 28
+        && m_splitter
+        && m_splitter->handleWidth() >= 10
+        && m_rpmSelector
+        && m_rpmSelector->count() == 3
+        && m_locateCurrentButton
+        && m_locateCurrentButton->property("action").toByteArray() == "locateCurrent"
+        && m_videoWidget
+        && m_videoRevealTimer
         && m_removeFromListButton
         && !m_removeFromListButton->isEnabled()
         && m_deleteListButton
@@ -1146,8 +1493,11 @@ void MainWindow::startDemoPlayback(qint64 seekPositionMs)
 {
     if (m_playlist->count() <= 0)
         return;
+    bool indexOk = false;
+    const int requestedIndex = qEnvironmentVariableIntValue("AURORA_DEMO_TRACK_INDEX", &indexOk);
+    const int demoIndex = indexOk ? qBound(0, requestedIndex, m_playlist->count() - 1) : 0;
     m_restorePositionMs = qMax<qint64>(0, seekPositionMs);
-    playTrack(0, true);
+    playTrack(demoIndex, true);
 }
 
 void MainWindow::pauseDemoPlayback()
@@ -1165,6 +1515,12 @@ void MainWindow::showDemoPlaylistPopup()
     raise();
     activateWindow();
     m_playlistSelector->showPopup();
+}
+
+void MainWindow::showDemoLibraryAwayFromCurrent()
+{
+    m_trackList->scrollToBottom();
+    updateLocateCurrentButton();
 }
 
 void MainWindow::showDemoMv()
