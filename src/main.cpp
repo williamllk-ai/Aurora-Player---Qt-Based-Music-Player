@@ -44,6 +44,10 @@ int main(int argc, char *argv[])
     }
     if (qEnvironmentVariableIsSet("AURORA_DEMO_BROWSE"))
         QTimer::singleShot(1700, &window, [&window] { window.showDemoLyricsBrowsing(); });
+    if (qEnvironmentVariableIsSet("AURORA_DEMO_PLAYLIST_POPUP"))
+        QTimer::singleShot(1500, &window, [&window] { window.showDemoPlaylistPopup(); });
+    if (qEnvironmentVariableIsSet("AURORA_DEMO_MV"))
+        QTimer::singleShot(1900, &window, [&window] { window.showDemoMv(); });
     const QString demoTranscodeDirectory = qEnvironmentVariable("AURORA_DEMO_TRANSCODE_DIR");
     if (!demoTranscodeDirectory.isEmpty())
         QTimer::singleShot(300, &window, [&window, demoTranscodeDirectory] {
@@ -52,6 +56,8 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsSet("AURORA_DEMO_PAUSE"))
         QTimer::singleShot(2100, &window, [&window] { window.pauseDemoPlayback(); });
     if (arguments.contains("--smoke-test")) {
+        if (!window.uiContractValid())
+            return 4;
         QTimer::singleShot(900, &application, &QApplication::quit);
     }
     const int screenshotIndex = arguments.indexOf("--screenshot");
@@ -61,7 +67,10 @@ int main(int argc, char *argv[])
         const int requestedDelay = qEnvironmentVariableIntValue("AURORA_SCREENSHOT_DELAY_MS", &delayOk);
         const int screenshotDelay = delayOk ? qBound(1000, requestedDelay, 30000) : 3200;
         QTimer::singleShot(screenshotDelay, &application, [&window, outputPath, &application] {
-            window.saveScreenshot(outputPath);
+            if (qEnvironmentVariableIsSet("AURORA_SCREENSHOT_DESKTOP"))
+                window.saveDesktopScreenshot(outputPath);
+            else
+                window.saveScreenshot(outputPath);
             application.quit();
         });
     }

@@ -46,13 +46,21 @@ bool Playlist::addTrack(const Track &track)
 int Playlist::addTracks(const QVector<Track> &tracks)
 {
     int added = 0;
+    bool anyChanged = false;
     for (const Track &track : tracks) {
-        if (track.isValid() && indexOfPath(track.path) < 0) {
+        if (!track.isValid())
+            continue;
+        const int existingIndex = indexOfPath(track.path);
+        if (existingIndex < 0) {
             m_tracks.push_back(track);
             ++added;
+            anyChanged = true;
+        } else if (!track.mvPath.isEmpty() && m_tracks.at(existingIndex).mvPath != track.mvPath) {
+            m_tracks[existingIndex].mvPath = track.mvPath;
+            anyChanged = true;
         }
     }
-    if (added > 0)
+    if (anyChanged)
         emit changed();
     return added;
 }
@@ -105,7 +113,8 @@ QVector<int> Playlist::filteredIndices(const QString &query, const QSet<QString>
         if (!allowedPaths.isEmpty() && !allowedPaths.contains(track.path))
             continue;
         const QString haystack = track.displayTitle() + " " + track.artist + " "
-                               + track.album + " " + QFileInfo(track.path).fileName();
+                               + track.album + " " + QFileInfo(track.path).fileName()
+                               + " " + QFileInfo(track.mvPath).fileName();
         if (needle.isEmpty() || haystack.contains(needle, Qt::CaseInsensitive))
             result.push_back(i);
     }
@@ -156,4 +165,3 @@ void Playlist::installStrategy()
     case Mode::Shuffle: m_strategy = std::make_unique<ShuffleStrategy>(); break;
     }
 }
-

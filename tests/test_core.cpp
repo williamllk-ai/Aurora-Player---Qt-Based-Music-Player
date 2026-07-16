@@ -18,7 +18,9 @@ private slots:
     void parsesBilingualLyricsAsSynchronizedBlocks();
     void playlistDeduplicatesFiltersAndCyclesModes();
     void scannerRecursesAndAcceptsSupportedFormats();
+    void scannerPairsAudioAndMvWithoutDuplicateTrack();
     void libraryPersistenceRoundTrip();
+    void libraryPersistenceCanBeReset();
     void pcmEnvelopeTracksQuietAndLoudSections();
     void fftSpectrumLocatesLowAndHighTones();
     void playbackBufferProducesRealtimeSpectrum();
@@ -31,10 +33,12 @@ void CoreTests::trackJsonRoundTrip()
     original.title = "Demo";
     original.artist = "Artist";
     original.album = "Album";
+    original.mvPath = "C:/music/demo-MV.mp4";
     original.durationMs = 123456;
     const Track restored = Track::fromJson(original.toJson());
     QCOMPARE(restored.path, original.path);
     QCOMPARE(restored.title, original.title);
+    QCOMPARE(restored.mvPath, original.mvPath);
     QCOMPARE(restored.durationMs, original.durationMs);
 }
 
@@ -91,7 +95,12 @@ void CoreTests::playlistDeduplicatesFiltersAndCyclesModes()
     QVERIFY(!playlist.addTrack(one));
     QVERIFY(playlist.addTrack(two));
     QCOMPARE(playlist.count(), 2);
+    Track paired = one;
+    paired.mvPath = "C:/music/Alpha-MV.mp4";
+    QCOMPARE(playlist.addTracks({paired}), 0);
+    QCOMPARE(playlist.trackAt(0)->mvPath, paired.mvPath);
     QCOMPARE(playlist.filteredIndices("artist"), QVector<int>({0}));
+    QCOMPARE(playlist.filteredIndices("alpha-mv"), QVector<int>({0}));
     playlist.setCurrentIndex(0);
     QCOMPARE(playlist.nextIndex(), 1);
     playlist.cycleMode();
@@ -121,6 +130,41 @@ void CoreTests::scannerRecursesAndAcceptsSupportedFormats()
     QVERIFY(tracks.first().path.endsWith("sample.mp3"));
 }
 
+void CoreTests::scannerPairsAudioAndMvWithoutDuplicateTrack()
+{
+    QTemporaryDir temporary;
+    QVERIFY(temporary.isValid());
+    QDir root(temporary.path());
+
+    const auto createFile = [&root](const QString &name) {
+        QFile file(root.filePath(name));
+        if (!file.open(QIODevice::WriteOnly))
+            return false;
+        file.write("test fixture");
+        return true;
+    };
+    QVERIFY(createFile("Example Song.mp3"));
+    QVERIFY(createFile("Example Song-MV.mp4"));
+    QVERIFY(createFile("Unpaired Clip.mkv"));
+
+    const QVector<Track> tracks = LibraryRepository::scanDirectory(temporary.path());
+    QCOMPARE(tracks.size(), 2);
+
+    const auto paired = std::find_if(tracks.cbegin(), tracks.cend(), [](const Track &track) {
+        return track.path.endsWith("Example Song.mp3");
+    });
+    QVERIFY(paired != tracks.cend());
+    QVERIFY(paired->hasPairedVideo());
+    QVERIFY(paired->mvPath.endsWith("Example Song-MV.mp4"));
+
+    const auto standalone = std::find_if(tracks.cbegin(), tracks.cend(), [](const Track &track) {
+        return track.path.endsWith("Unpaired Clip.mkv");
+    });
+    QVERIFY(standalone != tracks.cend());
+    QVERIFY(standalone->video);
+    QVERIFY(!standalone->hasPairedVideo());
+}
+
 void CoreTests::libraryPersistenceRoundTrip()
 {
     QTemporaryDir temporary;
@@ -141,6 +185,30 @@ void CoreTests::libraryPersistenceRoundTrip()
     QCOMPARE(restored.roots, original.roots);
     QCOMPARE(restored.customPlaylists.value("Favorites"), original.customPlaylists.value("Favorites"));
     QCOMPARE(restored.lyricOffsets.value("C:/music/persisted.mp3"), 750LL);
+    qunsetenv("AURORA_DATA_DIR");
+}
+
+void CoreTests::libraryPersistenceCanBeReset()
+{
+    QTemporaryDir temporary;
+    QVERIFY(temporary.isValid());
+    qputenv("AURORA_DATA_DIR", temporary.path().toUtf8());
+
+    LibraryData populated;
+    populated.tracks = {Track::fromPath("C:/music/private.mp3")};
+    populated.roots = {"C:/music"};
+    populated.customPlaylists.insert("Test", {"C:/music/private.mp3"});
+    populated.lyricOffsets.insert("C:/music/private.mp3", 500);
+
+    LibraryRepository repository;
+    QString error;
+    QVERIFY2(repository.save(populated, &error), qPrintable(error));
+    QVERIFY2(repository.save(LibraryData{}, &error), qPrintable(error));
+    const LibraryData reset = repository.load(&error);
+    QVERIFY(reset.tracks.isEmpty());
+    QVERIFY(reset.roots.isEmpty());
+    QVERIFY(reset.customPlaylists.isEmpty());
+    QVERIFY(reset.lyricOffsets.isEmpty());
     qunsetenv("AURORA_DATA_DIR");
 }
 

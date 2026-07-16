@@ -26,6 +26,11 @@ bool Track::isValid() const
     return !path.isEmpty();
 }
 
+bool Track::hasPairedVideo() const
+{
+    return !video && !mvPath.trimmed().isEmpty();
+}
+
 QJsonObject Track::toJson() const
 {
     return {
@@ -33,6 +38,7 @@ QJsonObject Track::toJson() const
         {"title", title},
         {"artist", artist},
         {"album", album},
+        {"mvPath", mvPath},
         {"durationMs", static_cast<double>(durationMs)},
         {"video", video}
     };
@@ -45,6 +51,7 @@ Track Track::fromJson(const QJsonObject &object)
     track.title = object.value("title").toString();
     track.artist = object.value("artist").toString();
     track.album = object.value("album").toString();
+    track.mvPath = object.value("mvPath").toString();
     track.durationMs = static_cast<qint64>(object.value("durationMs").toDouble());
     track.video = object.value("video").toBool(false);
     return track;
@@ -60,4 +67,3 @@ Track Track::fromPath(const QString &filePath)
     track.video = videoExtensions.contains(info.suffix().toLower());
     return track;
 }
-

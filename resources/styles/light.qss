@@ -55,15 +55,48 @@ QPushButton, QToolButton, QComboBox, QLineEdit {
     border-radius: 9px;
     padding: 8px 11px;
 }
+QComboBox {
+    combobox-popup: 0;
+}
 QPushButton:hover, QToolButton:hover, QComboBox:hover, QLineEdit:hover {
     background: #EEEAF7;
     border-color: #BFB5D8;
+}
+QPushButton:disabled {
+    background: #F3F1F6;
+    border-color: #E5E1EA;
+    color: #AAA5B2;
 }
 QPushButton#accentButton, QToolButton#playButton {
     background: #7052DF;
     border-color: #7D65D7;
     color: #FFFFFF;
     font-weight: 600;
+}
+QPushButton#dangerButton {
+    background: #FFF3F5;
+    border-color: #E6B9C2;
+    color: #9B3F54;
+}
+QPushButton#dangerButton:hover {
+    background: #FCE5EA;
+    border-color: #CE7F91;
+}
+QPushButton#mvButton {
+    min-width: 34px;
+    max-width: 58px;
+    padding: 3px 8px;
+    border-radius: 7px;
+    background: #FFF0F3;
+    border-color: #D95C78;
+    color: #B9294A;
+    font-size: 11px;
+    font-weight: 700;
+}
+QPushButton#mvButton:hover, QPushButton#mvButton[mvActive="true"] {
+    background: #D93C61;
+    border-color: #D93C61;
+    color: #FFFFFF;
 }
 QToolButton#playButton { border-radius: 27px; }
 QListWidget {
@@ -86,7 +119,19 @@ QListWidget::item:selected {
 QComboBox::drop-down { border: 0; width: 24px; }
 QComboBox QAbstractItemView {
     background: #FFFFFF;
+    border: 0;
+    outline: 0;
+    padding: 4px;
     selection-background-color: #D9D0F4;
+}
+QWidget#playlistPopupWindow {
+    background: #FFFFFF;
+    border: 1px solid #D9D5E3;
+    border-radius: 8px;
+}
+QAbstractItemView#playlistPopupView::item {
+    min-height: 28px;
+    padding: 3px 8px;
 }
 QSlider::groove:horizontal {
     height: 4px;
@@ -98,6 +143,7 @@ QSlider::handle:horizontal {
     background: #FFFFFF;
     border: 2px solid #7052DF;
     width: 14px;
+    height: 14px;
     margin: -6px 0;
     border-radius: 7px;
 }
@@ -108,4 +154,11 @@ QScrollBar:vertical { background: transparent; width: 8px; }
 QScrollBar::handle:vertical { background: #CBC6D4; border-radius: 4px; min-height: 24px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QStatusBar { color: #706B7D; background: #F3F2F8; }
+QToolTip {
+    color: #29243C;
+    background-color: #FFFFFF;
+    border: 1px solid #BFB5D8;
+    border-radius: 5px;
+    padding: 5px 8px;
+}
 QDialog { background: #FFFFFF; }

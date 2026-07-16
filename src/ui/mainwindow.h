@@ -35,8 +35,12 @@ public:
     void startDemoPlayback(qint64 seekPositionMs = 15000);
     void pauseDemoPlayback();
     void showDemoLyricsBrowsing();
+    void showDemoPlaylistPopup();
+    void showDemoMv();
     void startDemoTranscode(const QString &outputDirectory);
     bool saveScreenshot(const QString &path);
+    bool saveDesktopScreenshot(const QString &path);
+    bool uiContractValid() const;
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -54,12 +58,15 @@ private slots:
     void onDurationChanged(qint64 durationMs);
     void onMetadataChanged(const QString &title, const QString &artist,
                            const QString &album, const QImage &cover);
+    void toggleMediaVersion();
     void adjustLyrics(qint64 deltaMs);
     void showTranscodeDialog();
     void createPlaylist();
     void addSelectionToPlaylist();
+    void moveSelectionToPlaylist();
     void removeSelectionFromPlaylist();
     void deleteCurrentPlaylist();
+    void resetLibrary();
     void toggleTheme();
     void toggleLyricsRenderer();
 
@@ -74,6 +81,8 @@ private:
     void updateModeButton();
     void updateLyricsOffsetLabel();
     void updateNowPlaying(const Track *track);
+    void updateMediaVersionButton(const Track *track);
+    void applyPendingMediaSwitch();
     void updatePlaylistSelector();
     QSet<QString> activeCollectionPaths() const;
     QStringList selectedTrackPaths() const;
@@ -88,7 +97,10 @@ private:
     QSettings m_settings;
     bool m_loading = false;
     bool m_sliderDragging = false;
+    bool m_playingMv = false;
+    bool m_resumeAfterMediaSwitch = false;
     qint64 m_restorePositionMs = -1;
+    qint64 m_mediaSwitchPositionMs = -1;
     QString m_theme = "dark";
 
     QLineEdit *m_searchEdit = nullptr;
@@ -109,7 +121,10 @@ private:
     QSlider *m_volumeSlider = nullptr;
     QToolButton *m_playButton = nullptr;
     QPushButton *m_modeButton = nullptr;
+    QPushButton *m_mediaVersionButton = nullptr;
     QPushButton *m_rendererButton = nullptr;
     QPushButton *m_themeButton = nullptr;
+    QPushButton *m_removeFromListButton = nullptr;
+    QPushButton *m_deleteListButton = nullptr;
     QProgressBar *m_transcodeProgress = nullptr;
 };

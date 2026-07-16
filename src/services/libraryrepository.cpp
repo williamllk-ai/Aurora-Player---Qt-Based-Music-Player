@@ -7,10 +7,60 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <algorithm>
+#include <utility>
+
+namespace {
+const QSet<QString> &audioExtensions()
+{
+    static const QSet<QString> extensions = {
+        "mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "wma"
+    };
+    return extensions;
+}
+
+const QSet<QString> &videoExtensions()
+{
+    static const QSet<QString> extensions = {
+        "mp4", "mkv", "mov", "m4v", "webm"
+    };
+    return extensions;
+}
+
+bool isAudioFile(const QString &path)
+{
+    return audioExtensions().contains(QFileInfo(path).suffix().toLower());
+}
+
+bool isVideoFile(const QString &path)
+{
+    return videoExtensions().contains(QFileInfo(path).suffix().toLower());
+}
+
+QString normalizedStem(const QString &path, bool removeVideoSuffix)
+{
+    QString stem = QFileInfo(path).completeBaseName().toCaseFolded().normalized(QString::NormalizationForm_KC);
+    stem.replace(QRegularExpression("[\\s._-]+"), " ");
+    stem = stem.simplified();
+    if (removeVideoSuffix) {
+        static const QRegularExpression videoSuffix(
+            R"(\s*(?:\(|\[)?(?:official\s*)?(?:music\s*)?(?:video|mv)(?:\)|\])?\s*$)",
+            QRegularExpression::CaseInsensitiveOption);
+        stem.remove(videoSuffix);
+    }
+    return stem.simplified();
+}
+
+QString pairingKey(const QString &path, bool removeVideoSuffix)
+{
+    const QFileInfo info(path);
+    return info.absolutePath().toCaseFolded() + "\n" + normalizedStem(path, removeVideoSuffix);
+}
+}
 
 LibraryRepository::LibraryRepository(QObject *parent)
     : QObject(parent)
@@ -92,7 +142,7 @@ bool LibraryRepository::save(const LibraryData &data, QString *error) const
         offsets.insert(it.key(), static_cast<double>(it.value()));
 
     QJsonObject root;
-    root.insert("schemaVersion", 1);
+    root.insert("schemaVersion", 2);
     root.insert("tracks", tracks);
     root.insert("roots", roots);
     root.insert("playlists", playlists);
@@ -117,23 +167,48 @@ bool LibraryRepository::save(const LibraryData &data, QString *error) const
 
 bool LibraryRepository::isSupportedMedia(const QString &filePath)
 {
-    static const QSet<QString> extensions = {
-        "mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "wma",
-        "mp4", "mkv", "mov", "m4v", "webm"
-    };
-    return extensions.contains(QFileInfo(filePath).suffix().toLower());
+    return isAudioFile(filePath) || isVideoFile(filePath);
 }
 
 QVector<Track> LibraryRepository::scanDirectory(const QString &directory)
 {
-    QVector<Track> result;
+    QVector<Track> audioTracks;
+    QStringList videoPaths;
     QDirIterator iterator(directory, QDir::Files | QDir::Readable | QDir::NoSymLinks,
                           QDirIterator::Subdirectories);
     while (iterator.hasNext()) {
         const QString path = iterator.next();
-        if (isSupportedMedia(path))
-            result.push_back(Track::fromPath(path));
+        if (isAudioFile(path))
+            audioTracks.push_back(Track::fromPath(path));
+        else if (isVideoFile(path))
+            videoPaths.push_back(QFileInfo(path).absoluteFilePath());
     }
+
+    QHash<QString, QVector<int>> audioByKey;
+    for (int i = 0; i < audioTracks.size(); ++i)
+        audioByKey[pairingKey(audioTracks.at(i).path, false)].push_back(i);
+
+    QVector<Track> standaloneVideos;
+    for (const QString &videoPath : std::as_const(videoPaths)) {
+        QVector<int> matches = audioByKey.value(pairingKey(videoPath, false));
+        if (matches.isEmpty())
+            matches = audioByKey.value(pairingKey(videoPath, true));
+
+        int selectedAudio = -1;
+        for (int index : std::as_const(matches)) {
+            if (audioTracks.at(index).mvPath.isEmpty()) {
+                selectedAudio = index;
+                break;
+            }
+        }
+        if (selectedAudio >= 0)
+            audioTracks[selectedAudio].mvPath = videoPath;
+        else
+            standaloneVideos.push_back(Track::fromPath(videoPath));
+    }
+
+    QVector<Track> result = audioTracks;
+    result += standaloneVideos;
     std::sort(result.begin(), result.end(), [](const Track &a, const Track &b) {
         return a.displayTitle().localeAwareCompare(b.displayTitle()) < 0;
     });

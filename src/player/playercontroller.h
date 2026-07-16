@@ -21,6 +21,7 @@ public:
     qint64 position() const;
     qint64 duration() const;
     bool isPlaying() const;
+    bool isSeekable() const;
     int volume() const;
 
 public slots:
@@ -35,6 +36,8 @@ signals:
     void positionChanged(qint64 positionMs);
     void durationChanged(qint64 durationMs);
     void playingChanged(bool playing);
+    void mediaReady();
+    void seekableChanged(bool seekable);
     void endReached();
     void errorOccurred(const QString &message);
     void metadataChanged(const QString &title, const QString &artist,

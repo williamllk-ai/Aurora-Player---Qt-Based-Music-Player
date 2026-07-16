@@ -34,6 +34,10 @@ PlayerController::PlayerController(QObject *parent)
             });
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this,
             [this](QMediaPlayer::MediaStatus status) {
+                if (status == QMediaPlayer::LoadedMedia
+                    || status == QMediaPlayer::BufferedMedia) {
+                    emit mediaReady();
+                }
                 if (status == QMediaPlayer::EndOfMedia)
                     emit endReached();
             });
@@ -45,6 +49,8 @@ PlayerController::PlayerController(QObject *parent)
             this, &PlayerController::publishMetadata);
     connect(m_player, &QMediaPlayer::hasVideoChanged,
             this, &PlayerController::videoAvailableChanged);
+    connect(m_player, &QMediaPlayer::seekableChanged,
+            this, &PlayerController::seekableChanged);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
     connect(m_audioBufferOutput, &QAudioBufferOutput::audioBufferReceived,
             this, &PlayerController::audioBufferReceived);
@@ -66,6 +72,7 @@ QString PlayerController::sourcePath() const { return m_sourcePath; }
 qint64 PlayerController::position() const { return m_player->position(); }
 qint64 PlayerController::duration() const { return m_player->duration(); }
 bool PlayerController::isPlaying() const { return m_player->playbackState() == QMediaPlayer::PlayingState; }
+bool PlayerController::isSeekable() const { return m_player->isSeekable(); }
 int PlayerController::volume() const { return qRound(m_audio->volume() * 100.0f); }
 
 void PlayerController::play() { m_player->play(); }

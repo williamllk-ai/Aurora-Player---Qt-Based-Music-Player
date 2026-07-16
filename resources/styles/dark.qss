@@ -57,12 +57,20 @@ QPushButton, QToolButton, QComboBox, QLineEdit {
     border-radius: 9px;
     padding: 8px 11px;
 }
+QComboBox {
+    combobox-popup: 0;
+}
 QPushButton:hover, QToolButton:hover, QComboBox:hover, QLineEdit:hover {
     background: #252735;
     border-color: #57516F;
 }
 QPushButton:pressed, QToolButton:pressed {
     background: #302B4D;
+}
+QPushButton:disabled {
+    background: #171820;
+    border-color: #242633;
+    color: #666979;
 }
 QPushButton#accentButton {
     background: #6F52E8;
@@ -72,6 +80,31 @@ QPushButton#accentButton {
 }
 QPushButton#accentButton:hover {
     background: #7C5CFC;
+}
+QPushButton#dangerButton {
+    background: #291B22;
+    border-color: #6F3A4A;
+    color: #F0B7C6;
+}
+QPushButton#dangerButton:hover {
+    background: #3A202A;
+    border-color: #A64F69;
+}
+QPushButton#mvButton {
+    min-width: 34px;
+    max-width: 58px;
+    padding: 3px 8px;
+    border-radius: 7px;
+    background: #2A171D;
+    border-color: #B83D5D;
+    color: #FF91A9;
+    font-size: 11px;
+    font-weight: 700;
+}
+QPushButton#mvButton:hover, QPushButton#mvButton[mvActive="true"] {
+    background: #D84064;
+    border-color: #EC5A7A;
+    color: #FFFFFF;
 }
 QToolButton#playButton {
     background: #7C5CFC;
@@ -111,8 +144,19 @@ QComboBox::drop-down {
 }
 QComboBox QAbstractItemView {
     background: #191B24;
-    border: 1px solid #343746;
+    border: 0;
+    outline: 0;
+    padding: 4px;
     selection-background-color: #5B46B2;
+}
+QWidget#playlistPopupWindow {
+    background: #191B24;
+    border: 1px solid #343746;
+    border-radius: 8px;
+}
+QAbstractItemView#playlistPopupView::item {
+    min-height: 28px;
+    padding: 3px 8px;
 }
 QSlider::groove:horizontal {
     height: 4px;
@@ -127,6 +171,7 @@ QSlider::handle:horizontal {
     background: #FFFFFF;
     border: 2px solid #7C5CFC;
     width: 14px;
+    height: 14px;
     margin: -6px 0;
     border-radius: 7px;
 }
@@ -159,6 +204,13 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
 QStatusBar {
     color: #A9ABBA;
     background: #0C0D12;
+}
+QToolTip {
+    color: #F5F3FF;
+    background-color: #242130;
+    border: 1px solid #5F5578;
+    border-radius: 5px;
+    padding: 5px 8px;
 }
 QDialog {
     background: #12131A;

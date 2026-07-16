@@ -26,6 +26,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QPainter>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollBar>
@@ -121,6 +122,10 @@ void MainWindow::setupUi()
     libraryLayout->addWidget(m_searchEdit);
 
     m_playlistSelector = new QComboBox(libraryPanel);
+    m_playlistSelector->setToolTip("Show the complete library or a custom playlist");
+    m_playlistSelector->view()->setObjectName("playlistPopupView");
+    m_playlistSelector->view()->window()->setObjectName("playlistPopupWindow");
+    m_playlistSelector->view()->window()->setWindowFlag(Qt::NoDropShadowWindowHint, true);
     libraryLayout->addWidget(m_playlistSelector);
 
     m_trackList = new QListWidget(libraryPanel);
@@ -140,20 +145,35 @@ void MainWindow::setupUi()
     scanRow->addWidget(rescan);
     libraryLayout->addLayout(scanRow);
 
-    auto *listRow = new QHBoxLayout;
+    auto *listManageRow = new QHBoxLayout;
     auto *newList = new QPushButton("New list", libraryPanel);
     newList->setProperty("action", "newList");
-    auto *addToList = new QPushButton("Add", libraryPanel);
+    m_deleteListButton = new QPushButton("Delete list", libraryPanel);
+    m_deleteListButton->setProperty("action", "deleteList");
+    m_deleteListButton->setToolTip("Delete the current custom playlist without deleting media files");
+    auto *resetButton = new QPushButton("Reset", libraryPanel);
+    resetButton->setObjectName("dangerButton");
+    resetButton->setProperty("action", "resetLibrary");
+    resetButton->setToolTip("Clear the library and saved app state without deleting media files");
+    listManageRow->addWidget(newList);
+    listManageRow->addWidget(m_deleteListButton);
+    listManageRow->addWidget(resetButton);
+    libraryLayout->addLayout(listManageRow);
+
+    auto *listActionRow = new QHBoxLayout;
+    auto *addToList = new QPushButton("Add to...", libraryPanel);
     addToList->setProperty("action", "addToList");
-    auto *removeFromList = new QPushButton("Remove", libraryPanel);
-    removeFromList->setProperty("action", "removeFromList");
-    auto *deleteList = new QPushButton("Delete", libraryPanel);
-    deleteList->setProperty("action", "deleteList");
-    listRow->addWidget(newList);
-    listRow->addWidget(addToList);
-    listRow->addWidget(removeFromList);
-    listRow->addWidget(deleteList);
-    libraryLayout->addLayout(listRow);
+    addToList->setToolTip("Copy selected tracks into a custom playlist");
+    auto *moveToList = new QPushButton("Move to...", libraryPanel);
+    moveToList->setProperty("action", "moveToList");
+    moveToList->setToolTip("Move from a custom playlist; All library always keeps every track");
+    m_removeFromListButton = new QPushButton("Remove", libraryPanel);
+    m_removeFromListButton->setProperty("action", "removeFromList");
+    m_removeFromListButton->setToolTip("Remove selected tracks from the current custom playlist only");
+    listActionRow->addWidget(addToList);
+    listActionRow->addWidget(moveToList);
+    listActionRow->addWidget(m_removeFromListButton);
+    libraryLayout->addLayout(listActionRow);
 
     auto *playerPanel = panel(splitter);
     auto *playerLayout = new QVBoxLayout(playerPanel);
@@ -174,10 +194,23 @@ void MainWindow::setupUi()
     m_titleLabel->setObjectName("trackTitle");
     m_titleLabel->setAlignment(Qt::AlignCenter);
     m_titleLabel->setWordWrap(true);
+    m_mediaVersionButton = new QPushButton("MV", playerPanel);
+    m_mediaVersionButton->setObjectName("mvButton");
+    m_mediaVersionButton->setProperty("action", "toggleMv");
+    m_mediaVersionButton->setFixedHeight(28);
+    m_mediaVersionButton->setToolTip("Play the paired music video");
+    m_mediaVersionButton->hide();
     m_artistAlbumLabel = new QLabel("Your persisted library will appear on the left", playerPanel);
     m_artistAlbumLabel->setObjectName("mutedLabel");
     m_artistAlbumLabel->setAlignment(Qt::AlignCenter);
-    playerLayout->addWidget(m_titleLabel);
+    auto *titleRow = new QHBoxLayout;
+    titleRow->setContentsMargins(0, 0, 0, 0);
+    titleRow->setSpacing(8);
+    titleRow->addStretch();
+    titleRow->addWidget(m_titleLabel);
+    titleRow->addWidget(m_mediaVersionButton);
+    titleRow->addStretch();
+    playerLayout->addLayout(titleRow);
     playerLayout->addWidget(m_artistAlbumLabel);
 
     m_waveformWidget = new WaveformWidget(playerPanel);
@@ -217,6 +250,7 @@ void MainWindow::setupUi()
     m_volumeSlider->setRange(0, 100);
     m_volumeSlider->setValue(m_player->volume());
     m_volumeSlider->setMaximumWidth(130);
+    m_volumeSlider->setMinimumHeight(28);
     auto *transcodeButton = new QPushButton("Batch transcode", playerPanel);
     transcodeButton->setObjectName("accentButton");
     transcodeButton->setProperty("action", "transcode");
@@ -281,12 +315,18 @@ void MainWindow::setupUi()
     connect(rescan, &QPushButton::clicked, this, &MainWindow::rescanLibrary);
     connect(newList, &QPushButton::clicked, this, &MainWindow::createPlaylist);
     connect(addToList, &QPushButton::clicked, this, &MainWindow::addSelectionToPlaylist);
-    connect(removeFromList, &QPushButton::clicked, this, &MainWindow::removeSelectionFromPlaylist);
-    connect(deleteList, &QPushButton::clicked, this, &MainWindow::deleteCurrentPlaylist);
+    connect(moveToList, &QPushButton::clicked, this, &MainWindow::moveSelectionToPlaylist);
+    connect(m_removeFromListButton, &QPushButton::clicked,
+            this, &MainWindow::removeSelectionFromPlaylist);
+    connect(m_deleteListButton, &QPushButton::clicked,
+            this, &MainWindow::deleteCurrentPlaylist);
+    connect(resetButton, &QPushButton::clicked, this, &MainWindow::resetLibrary);
     connect(previousButton, &QToolButton::clicked, this, &MainWindow::playPrevious);
     connect(m_playButton, &QToolButton::clicked, m_player, &PlayerController::togglePlayPause);
     connect(stopButton, &QToolButton::clicked, m_player, &PlayerController::stop);
     connect(nextButton, &QToolButton::clicked, this, &MainWindow::playNext);
+    connect(m_mediaVersionButton, &QPushButton::clicked,
+            this, &MainWindow::toggleMediaVersion);
     connect(transcodeButton, &QPushButton::clicked, this, &MainWindow::showTranscodeDialog);
     connect(minusButton, &QPushButton::clicked, this, [this] { adjustLyrics(-500); });
     connect(plusButton, &QPushButton::clicked, this, [this] { adjustLyrics(500); });
@@ -313,9 +353,19 @@ void MainWindow::connectSignals()
 
     connect(m_player, &PlayerController::positionChanged, this, &MainWindow::onPositionChanged);
     connect(m_player, &PlayerController::durationChanged, this, &MainWindow::onDurationChanged);
+    connect(m_player, &PlayerController::mediaReady,
+            this, &MainWindow::applyPendingMediaSwitch);
+    connect(m_player, &PlayerController::seekableChanged, this, [this](bool seekable) {
+        if (!seekable)
+            return;
+        applyPendingMediaSwitch();
+        if (m_restorePositionMs >= 0)
+            onDurationChanged(m_player->duration());
+    });
     connect(m_player, &PlayerController::playingChanged, this, [this](bool playing) {
         m_playButton->setIcon(style()->standardIcon(playing ? QStyle::SP_MediaPause : QStyle::SP_MediaPlay));
-        m_turntableWidget->setPlaying(playing);
+        const Track *track = m_playlist->currentTrack();
+        m_turntableWidget->setPlaying(playing && !m_playingMv && track && !track->video);
         m_waveformWidget->setPlaying(playing);
     });
     connect(m_player, &PlayerController::endReached, this, &MainWindow::playAutomaticNext);
@@ -325,8 +375,15 @@ void MainWindow::connectSignals()
     connect(m_player, &PlayerController::metadataChanged,
             this, &MainWindow::onMetadataChanged);
     connect(m_player, &PlayerController::videoAvailableChanged, this, [this](bool available) {
-        m_mediaStack->setCurrentWidget(available ? static_cast<QWidget *>(m_videoWidget)
-                                                 : static_cast<QWidget *>(m_turntableWidget));
+        const Track *track = m_playlist->currentTrack();
+        const bool videoMode = m_playingMv || (track && track->video);
+        m_mediaStack->setCurrentWidget(videoMode && available
+            ? static_cast<QWidget *>(m_videoWidget)
+            : static_cast<QWidget *>(m_turntableWidget));
+        if (videoMode && available)
+            statusBar()->showMessage(m_playingMv ? "Paired MV video stream active."
+                                                 : "Video stream active.",
+                                     5000);
     });
 
     connect(m_progressSlider, &QSlider::sliderPressed, this, [this] { m_sliderDragging = true; });
@@ -509,6 +566,8 @@ void MainWindow::refreshTrackList()
     if (!m_trackList)
         return;
     const bool customCollection = m_playlistSelector->currentIndex() > 0;
+    m_removeFromListButton->setEnabled(customCollection);
+    m_deleteListButton->setEnabled(customCollection);
     const QSet<QString> allowed = activeCollectionPaths();
     const QVector<int> indices = customCollection && allowed.isEmpty()
         ? QVector<int>{}
@@ -519,12 +578,20 @@ void MainWindow::refreshTrackList()
         if (!track)
             continue;
         QString text = track->displayTitle();
+        if (track->hasPairedVideo())
+            text += "  · MV";
+        else if (track->video)
+            text += "  · VIDEO";
         const QString subtitle = track->displaySubtitle();
         if (!subtitle.isEmpty())
             text += "\n" + subtitle;
         auto *item = new QListWidgetItem(text, m_trackList);
         item->setData(Qt::UserRole, index);
-        item->setToolTip(track->path);
+        QString tooltip = track->video ? "Video: " : "Audio: ";
+        tooltip += track->path;
+        if (track->hasPairedVideo())
+            tooltip += "\nMV: " + track->mvPath;
+        item->setToolTip(tooltip);
         item->setSizeHint(QSize(0, subtitle.isEmpty() ? 42 : 56));
         if (index == m_playlist->currentIndex()) {
             item->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
@@ -545,9 +612,13 @@ void MainWindow::playTrack(int index, bool autoPlay)
     const Track *track = m_playlist->trackAt(index);
     if (!track)
         return;
+    m_playingMv = false;
+    m_mediaSwitchPositionMs = -1;
+    m_resumeAfterMediaSwitch = false;
     m_playlist->setCurrentIndex(index);
     m_player->load(track->path);
     updateNowPlaying(track);
+    updateMediaVersionButton(track);
 
     const QString lrcPath = LrcParser::matchingLrcPath(track->path);
     LyricsDocument lyrics;
@@ -600,17 +671,25 @@ void MainWindow::onPositionChanged(qint64 positionMs)
 
 void MainWindow::onDurationChanged(qint64 durationMs)
 {
-    if (Track *track = const_cast<Track *>(m_playlist->currentTrack())) {
-        if (durationMs > 0 && track->durationMs != durationMs) {
-            Track updated = *track;
-            updated.durationMs = durationMs;
-            m_playlist->updateTrack(m_playlist->currentIndex(), updated);
+    if (!m_playingMv) {
+        if (Track *track = const_cast<Track *>(m_playlist->currentTrack())) {
+            if (durationMs > 0 && track->durationMs != durationMs) {
+                Track updated = *track;
+                updated.durationMs = durationMs;
+                m_playlist->updateTrack(m_playlist->currentIndex(), updated);
+            }
         }
     }
-    if (m_restorePositionMs >= 0 && durationMs > 0) {
+    applyPendingMediaSwitch();
+    if (m_restorePositionMs >= 0 && durationMs > 0 && m_player->isSeekable()) {
         const qint64 position = qMin(m_restorePositionMs, qMax<qint64>(0, durationMs - 1000));
         m_restorePositionMs = -1;
         m_player->seek(position);
+        const QString source = m_player->sourcePath();
+        QTimer::singleShot(160, this, [this, position, source] {
+            if (m_player->sourcePath() == source)
+                m_player->seek(position);
+        });
     }
     onPositionChanged(m_player->position());
 }
@@ -618,6 +697,8 @@ void MainWindow::onDurationChanged(qint64 durationMs)
 void MainWindow::onMetadataChanged(const QString &title, const QString &artist,
                                    const QString &album, const QImage &cover)
 {
+    if (m_playingMv)
+        return;
     const int index = m_playlist->currentIndex();
     const Track *current = m_playlist->trackAt(index);
     if (!current)
@@ -632,6 +713,68 @@ void MainWindow::onMetadataChanged(const QString &title, const QString &artist,
     if (!cover.isNull()) {
         m_turntableWidget->setCoverImage(cover);
     }
+}
+
+void MainWindow::toggleMediaVersion()
+{
+    const Track *track = m_playlist->currentTrack();
+    if (!track || !track->hasPairedVideo())
+        return;
+    if (!QFileInfo::exists(track->mvPath)) {
+        statusBar()->showMessage("The paired MV file is missing. Use Rescan to refresh the library.", 7000);
+        updateMediaVersionButton(track);
+        return;
+    }
+
+    m_resumeAfterMediaSwitch = m_player->isPlaying();
+    m_mediaSwitchPositionMs = m_player->position();
+    m_playingMv = !m_playingMv;
+    m_player->load(m_playingMv ? track->mvPath : track->path);
+    m_mediaStack->setCurrentWidget(m_playingMv
+        ? static_cast<QWidget *>(m_videoWidget)
+        : static_cast<QWidget *>(m_turntableWidget));
+    m_turntableWidget->setPlaying(!m_playingMv && m_resumeAfterMediaSwitch);
+    updateMediaVersionButton(track);
+    statusBar()->showMessage(m_playingMv
+        ? "Switched to the paired MV at the current position."
+        : "Switched back to the audio turntable at the current position.",
+        5000);
+}
+
+void MainWindow::updateMediaVersionButton(const Track *track)
+{
+    const bool available = track && track->hasPairedVideo() && QFileInfo::exists(track->mvPath);
+    m_mediaVersionButton->setVisible(available);
+    if (!available) {
+        m_playingMv = false;
+        return;
+    }
+    m_mediaVersionButton->setText(m_playingMv ? "Audio" : "MV");
+    m_mediaVersionButton->setToolTip(m_playingMv
+        ? "Switch back to the audio track and rotating turntable"
+        : "Play the paired music video at the current position");
+    m_mediaVersionButton->setProperty("mvActive", m_playingMv);
+    m_mediaVersionButton->style()->unpolish(m_mediaVersionButton);
+    m_mediaVersionButton->style()->polish(m_mediaVersionButton);
+}
+
+void MainWindow::applyPendingMediaSwitch()
+{
+    if (m_mediaSwitchPositionMs < 0 || m_player->duration() <= 0 || !m_player->isSeekable())
+        return;
+    const qint64 position = qMin(m_mediaSwitchPositionMs,
+                                 qMax<qint64>(0, m_player->duration() - 250));
+    const bool resume = m_resumeAfterMediaSwitch;
+    m_mediaSwitchPositionMs = -1;
+    m_resumeAfterMediaSwitch = false;
+    m_player->seek(position);
+    if (resume)
+        m_player->play();
+    const QString source = m_player->sourcePath();
+    QTimer::singleShot(160, this, [this, position, source] {
+        if (m_player->sourcePath() == source)
+            m_player->seek(position);
+    });
 }
 
 void MainWindow::updateNowPlaying(const Track *track)
@@ -747,31 +890,74 @@ void MainWindow::addSelectionToPlaylist()
         QMessageBox::information(this, "Playlist", "Select tracks to add first.");
         return;
     }
-    QString name;
-    if (m_playlistSelector->currentIndex() > 0) {
-        name = m_playlistSelector->currentText();
-    } else {
-        const QStringList names = m_data.customPlaylists.keys();
-        if (names.isEmpty()) {
-            createPlaylist();
-            if (m_playlistSelector->currentIndex() <= 0)
-                return;
-            name = m_playlistSelector->currentText();
-        } else {
-            bool ok = false;
-            name = QInputDialog::getItem(this, "Add to playlist", "Playlist:", names, 0, false, &ok);
-            if (!ok)
-                return;
-        }
+    QStringList names = m_data.customPlaylists.keys();
+    names.sort(Qt::CaseInsensitive);
+    if (names.isEmpty()) {
+        createPlaylist();
+        if (m_playlistSelector->currentIndex() <= 0)
+            return;
+        names = m_data.customPlaylists.keys();
     }
+    const int suggested = qMax(0, names.indexOf(m_playlistSelector->currentText()));
+    bool ok = false;
+    const QString name = QInputDialog::getItem(this, "Add to playlist", "Destination:",
+                                                names, suggested, false, &ok);
+    if (!ok || name.isEmpty())
+        return;
     QStringList &entries = m_data.customPlaylists[name];
+    int added = 0;
     for (const QString &path : paths) {
-        if (!entries.contains(path))
+        if (!entries.contains(path)) {
             entries.push_back(path);
+            ++added;
+        }
     }
     persistLibrary();
     refreshTrackList();
-    statusBar()->showMessage(QString("Added %1 track(s) to %2").arg(paths.size()).arg(name), 4000);
+    statusBar()->showMessage(QString("Added %1 track(s) to %2").arg(added).arg(name), 4000);
+}
+
+void MainWindow::moveSelectionToPlaylist()
+{
+    const QStringList paths = selectedTrackPaths();
+    if (paths.isEmpty()) {
+        QMessageBox::information(this, "Playlist", "Select tracks to move first.");
+        return;
+    }
+
+    const QString source = m_playlistSelector->currentIndex() > 0
+        ? m_playlistSelector->currentText() : QString();
+    QStringList destinations = m_data.customPlaylists.keys();
+    destinations.removeAll(source);
+    destinations.sort(Qt::CaseInsensitive);
+    if (destinations.isEmpty()) {
+        QMessageBox::information(this, "Move tracks",
+                                 source.isEmpty()
+                                     ? "Create a custom playlist first."
+                                     : "Create another custom playlist first.");
+        return;
+    }
+
+    bool ok = false;
+    const QString destination = QInputDialog::getItem(this, "Move tracks", "Destination:",
+                                                       destinations, 0, false, &ok);
+    if (!ok || destination.isEmpty())
+        return;
+
+    QStringList &destinationEntries = m_data.customPlaylists[destination];
+    int moved = 0;
+    for (const QString &path : paths) {
+        if (!destinationEntries.contains(path))
+            destinationEntries.push_back(path);
+        if (!source.isEmpty())
+            m_data.customPlaylists[source].removeAll(path);
+        ++moved;
+    }
+    persistLibrary();
+    refreshTrackList();
+    const QString action = source.isEmpty() ? "Added" : "Moved";
+    statusBar()->showMessage(QString("%1 %2 track(s) to %3")
+                             .arg(action).arg(moved).arg(destination), 5000);
 }
 
 void MainWindow::removeSelectionFromPlaylist()
@@ -798,6 +984,64 @@ void MainWindow::deleteCurrentPlaylist()
     m_data.customPlaylists.remove(name);
     updatePlaylistSelector();
     persistLibrary();
+}
+
+void MainWindow::resetLibrary()
+{
+    const QString message =
+        "Reset the library, custom playlists, lyric offsets and saved playback settings?\n\n"
+        "Music and video files on disk will not be deleted.";
+    if (QMessageBox::question(this, "Reset Aurora Player", message,
+                              QMessageBox::Yes | QMessageBox::Cancel,
+                              QMessageBox::Cancel) != QMessageBox::Yes) {
+        return;
+    }
+
+    m_player->stop();
+    m_player->load({});
+    m_loading = true;
+    m_data = LibraryData{};
+    m_playlist->replaceTracks({});
+    m_playlist->setMode(Playlist::Mode::ListLoop);
+    m_loading = false;
+    m_restorePositionMs = -1;
+    m_mediaSwitchPositionMs = -1;
+    m_resumeAfterMediaSwitch = false;
+    m_playingMv = false;
+
+    m_settings.clear();
+    m_settings.sync();
+    m_theme = "dark";
+    applyTheme(m_theme);
+    m_volumeSlider->setValue(72);
+    m_searchEdit->clear();
+    m_lyricsWidget->setRenderMode(LyricsWidget::RenderMode::Karaoke);
+    m_lyricsWidget->setUserOffset(0);
+    m_lyricsWidget->setDocument({});
+    m_rendererButton->setText("Lyrics: " + m_lyricsWidget->rendererName());
+    updateLyricsOffsetLabel();
+    updateModeButton();
+
+    m_titleLabel->setText("Choose a track");
+    m_artistAlbumLabel->setText("Your persisted library will appear on the left");
+    m_mediaVersionButton->hide();
+    m_turntableWidget->setPlaying(false);
+    m_turntableWidget->setCoverImage({});
+    m_turntableWidget->setFallbackText("AURORA");
+    m_mediaStack->setCurrentWidget(m_turntableWidget);
+    m_waveformWidget->setWaveform({});
+    m_waveformWidget->setSpectrum({});
+    m_waveformWidget->setAnalysisProgress(0);
+    m_waveformWidget->setProgress(0.0);
+    m_progressSlider->setValue(0);
+    m_timeLabel->setText("00:00 / 00:00");
+    m_transcodeProgress->hide();
+    m_transcodeStatusLabel->hide();
+
+    updatePlaylistSelector();
+    refreshTrackList();
+    persistLibrary();
+    statusBar()->showMessage("Application state reset. Media files were not deleted.", 7000);
 }
 
 void MainWindow::updatePlaylistSelector()
@@ -860,15 +1104,50 @@ bool MainWindow::saveScreenshot(const QString &path)
     return grab().save(path);
 }
 
+bool MainWindow::saveDesktopScreenshot(const QString &path)
+{
+    QPixmap composed = grab();
+    QWidget *popup = m_playlistSelector->view()->window();
+    if (popup && popup->isVisible()) {
+        const QPoint popupPosition = mapFromGlobal(popup->mapToGlobal(QPoint(0, 0)));
+        QPainter painter(&composed);
+        painter.drawPixmap(popupPosition, popup->grab());
+    }
+    return composed.save(path);
+}
+
+bool MainWindow::uiContractValid() const
+{
+    const auto hasAction = [this](const char *action) {
+        for (const QPushButton *button : findChildren<QPushButton *>()) {
+            if (button->property("action").toByteArray() == action)
+                return true;
+        }
+        return false;
+    };
+    const bool framelessPopup = m_playlistSelector
+        && m_playlistSelector->view()->window()->objectName() == "playlistPopupWindow"
+        && m_playlistSelector->view()->window()->windowFlags().testFlag(Qt::NoDropShadowWindowHint);
+    return hasAction("addToList")
+        && hasAction("moveToList")
+        && hasAction("removeFromList")
+        && hasAction("resetLibrary")
+        && hasAction("toggleMv")
+        && m_volumeSlider
+        && m_volumeSlider->minimumHeight() >= 28
+        && m_removeFromListButton
+        && !m_removeFromListButton->isEnabled()
+        && m_deleteListButton
+        && !m_deleteListButton->isEnabled()
+        && framelessPopup;
+}
+
 void MainWindow::startDemoPlayback(qint64 seekPositionMs)
 {
     if (m_playlist->count() <= 0)
         return;
+    m_restorePositionMs = qMax<qint64>(0, seekPositionMs);
     playTrack(0, true);
-    QTimer::singleShot(900, this, [this, seekPositionMs] {
-        if (m_player->duration() > seekPositionMs)
-            m_player->seek(seekPositionMs);
-    });
 }
 
 void MainWindow::pauseDemoPlayback()
@@ -879,6 +1158,19 @@ void MainWindow::pauseDemoPlayback()
 void MainWindow::showDemoLyricsBrowsing()
 {
     m_lyricsWidget->showBrowseForDemo(4);
+}
+
+void MainWindow::showDemoPlaylistPopup()
+{
+    raise();
+    activateWindow();
+    m_playlistSelector->showPopup();
+}
+
+void MainWindow::showDemoMv()
+{
+    if (!m_playingMv)
+        toggleMediaVersion();
 }
 
 void MainWindow::startDemoTranscode(const QString &outputDirectory)
