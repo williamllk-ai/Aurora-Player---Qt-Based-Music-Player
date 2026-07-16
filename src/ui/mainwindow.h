@@ -1,0 +1,115 @@
+#pragma once
+
+#include "services/libraryrepository.h"
+
+#include <QMainWindow>
+#include <QSettings>
+
+class Playlist;
+class PlayerController;
+class Transcoder;
+class WaveformAnalyzer;
+class LyricsWidget;
+class WaveformWidget;
+class TurntableWidget;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QListWidgetItem;
+class QProgressBar;
+class QPushButton;
+class QSlider;
+class QStackedWidget;
+class QToolButton;
+class QVideoWidget;
+
+class MainWindow : public QMainWindow
+{
+    Q_OBJECT
+public:
+    explicit MainWindow(QWidget *parent = nullptr);
+    ~MainWindow() override;
+
+    void importDirectory(const QString &directory);
+    void startDemoPlayback(qint64 seekPositionMs = 15000);
+    void pauseDemoPlayback();
+    void showDemoLyricsBrowsing();
+    void startDemoTranscode(const QString &outputDirectory);
+    bool saveScreenshot(const QString &path);
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
+private slots:
+    void chooseFolder();
+    void rescanLibrary();
+    void refreshTrackList();
+    void playListItem(QListWidgetItem *item);
+    void playTrack(int index, bool autoPlay = true);
+    void playPrevious();
+    void playNext();
+    void playAutomaticNext();
+    void onPositionChanged(qint64 positionMs);
+    void onDurationChanged(qint64 durationMs);
+    void onMetadataChanged(const QString &title, const QString &artist,
+                           const QString &album, const QImage &cover);
+    void adjustLyrics(qint64 deltaMs);
+    void showTranscodeDialog();
+    void createPlaylist();
+    void addSelectionToPlaylist();
+    void removeSelectionFromPlaylist();
+    void deleteCurrentPlaylist();
+    void toggleTheme();
+    void toggleLyricsRenderer();
+
+private:
+    void setupUi();
+    void connectSignals();
+    void loadLibrary();
+    void persistLibrary();
+    void restoreSession();
+    void saveSession();
+    void applyTheme(const QString &theme);
+    void updateModeButton();
+    void updateLyricsOffsetLabel();
+    void updateNowPlaying(const Track *track);
+    void updatePlaylistSelector();
+    QSet<QString> activeCollectionPaths() const;
+    QStringList selectedTrackPaths() const;
+    static QString formatTime(qint64 milliseconds);
+
+    Playlist *m_playlist = nullptr;
+    LibraryRepository *m_repository = nullptr;
+    PlayerController *m_player = nullptr;
+    Transcoder *m_transcoder = nullptr;
+    WaveformAnalyzer *m_waveformAnalyzer = nullptr;
+    LibraryData m_data;
+    QSettings m_settings;
+    bool m_loading = false;
+    bool m_sliderDragging = false;
+    qint64 m_restorePositionMs = -1;
+    QString m_theme = "dark";
+
+    QLineEdit *m_searchEdit = nullptr;
+    QComboBox *m_playlistSelector = nullptr;
+    QListWidget *m_trackList = nullptr;
+    QLabel *m_libraryCountLabel = nullptr;
+    TurntableWidget *m_turntableWidget = nullptr;
+    QLabel *m_titleLabel = nullptr;
+    QLabel *m_artistAlbumLabel = nullptr;
+    QLabel *m_timeLabel = nullptr;
+    QLabel *m_lyricsOffsetLabel = nullptr;
+    QLabel *m_transcodeStatusLabel = nullptr;
+    QStackedWidget *m_mediaStack = nullptr;
+    QVideoWidget *m_videoWidget = nullptr;
+    WaveformWidget *m_waveformWidget = nullptr;
+    LyricsWidget *m_lyricsWidget = nullptr;
+    QSlider *m_progressSlider = nullptr;
+    QSlider *m_volumeSlider = nullptr;
+    QToolButton *m_playButton = nullptr;
+    QPushButton *m_modeButton = nullptr;
+    QPushButton *m_rendererButton = nullptr;
+    QPushButton *m_themeButton = nullptr;
+    QProgressBar *m_transcodeProgress = nullptr;
+};

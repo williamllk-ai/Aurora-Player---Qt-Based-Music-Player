@@ -1,0 +1,83 @@
+# CMake and Qt build output
+/build/
+/build-*/
+/cmake-build-*/
+/out/
+/CMakeFiles/
+/Testing/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+compile_commands.json
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.d
+*.moc
+ui_*.h
+qrc_*.cpp
+moc_*.cpp
+
+# Qt Creator, VS Code and other IDE state
+*.user
+*.user.*
+*.autosave
+/.vscode/
+/.idea/
+/.vs/
+
+# Runtime state and temporary output
+/tmp/
+/.tmp-*/
+/appdata*/
+/demo-transcode*/
+/transcode-*/
+/transcode-smoke/
+/library.json
+*.log
+
+# Private music, video and lyric test data
+/data/
+/music/
+/media/
+*.mp3
+*.flac
+*.m4a
+*.aac
+*.ogg
+*.opus
+*.wma
+*.wav
+*.mp4
+*.mkv
+*.mov
+*.m4v
+*.webm
+*.lrc
+
+# Keep the repository-owned CC0 automated test fixture
+!test_media/
+!test_media/**
+
+# Local tools and packaged submissions
+ffmpeg.exe
+*.zip
+*.7z
+*.rar
+
+# Leftover nested clone after moving its .git directory
+/Aurora-Player---Qt-Based-Music-Player/
+
+# Obsolete local screenshots; numbered acceptance screenshots are retained
+/demo/screenshots/main-window.png
+/demo/screenshots/main-window-native.png
+
+# Operating-system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
