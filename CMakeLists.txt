@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.19)
 
-project(AuroraPlayer VERSION 1.1.0 LANGUAGES CXX)
+project(AuroraPlayer VERSION 1.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -107,12 +107,15 @@ if(BUILD_TESTING)
         src/ui/lyricswidget.h
         src/ui/turntablewidget.cpp
         src/ui/turntablewidget.h
+        src/ui/videosurfacewidget.cpp
+        src/ui/videosurfacewidget.h
     )
     target_include_directories(AuroraWidgetTests PRIVATE src)
     target_link_libraries(AuroraWidgetTests PRIVATE
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
+        Qt6::MultimediaWidgets
         Qt6::Test
     )
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

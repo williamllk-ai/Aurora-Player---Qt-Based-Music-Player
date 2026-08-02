@@ -82,7 +82,12 @@ void PlayerController::stop() { m_player->stop(); }
 
 void PlayerController::seek(qint64 positionMs)
 {
-    m_player->setPosition(qBound<qint64>(0, positionMs, qMax<qint64>(0, duration())));
+    if (!m_player->isSeekable() || duration() <= 0)
+        return;
+    const qint64 target = qBound<qint64>(0, positionMs, duration());
+    if (qAbs(m_player->position() - target) < 80)
+        return;
+    m_player->setPosition(target);
 }
 
 void PlayerController::setVolume(int percent)

@@ -41,6 +41,24 @@ bool isVideoFile(const QString &path)
     return videoExtensions().contains(QFileInfo(path).suffix().toLower());
 }
 
+bool isPackagedSampleRoot(const QString &path)
+{
+    const QFileInfo rootInfo(QDir::cleanPath(path));
+    if (rootInfo.fileName().compare("Sample Music", Qt::CaseInsensitive) != 0)
+        return false;
+    return QFileInfo(rootInfo.absolutePath()).fileName()
+        .startsWith("AuroraPlayer-Portable", Qt::CaseInsensitive);
+}
+
+bool isPackagedSampleTrack(const QString &path)
+{
+    const QFileInfo mediaInfo(path);
+    return mediaInfo.completeBaseName().compare("Aurora Test Signal",
+                                                 Qt::CaseInsensitive) == 0
+        && mediaInfo.suffix().compare("wav", Qt::CaseInsensitive) == 0
+        && isPackagedSampleRoot(mediaInfo.absolutePath());
+}
+
 QString normalizedStem(const QString &path, bool removeVideoSuffix)
 {
     QString stem = QFileInfo(path).completeBaseName().toCaseFolded().normalized(QString::NormalizationForm_KC);
@@ -250,6 +268,7 @@ QString LibraryRepository::storagePath() const
 LibraryData LibraryRepository::load(QString *error) const
 {
     LibraryData data;
+    bool removedPackagedSample = false;
     QFile file(storagePath());
     if (!file.exists())
         return data;
@@ -270,23 +289,45 @@ LibraryData LibraryRepository::load(QString *error) const
     const QJsonObject root = document.object();
     for (const QJsonValue &value : root.value("tracks").toArray()) {
         const Track track = Track::fromJson(value.toObject());
-        if (track.isValid())
+        if (track.isValid() && !isPackagedSampleTrack(track.path))
             data.tracks.push_back(track);
+        else if (isPackagedSampleTrack(track.path))
+            removedPackagedSample = true;
     }
-    for (const QJsonValue &value : root.value("roots").toArray())
-        data.roots.push_back(value.toString());
+    for (const QJsonValue &value : root.value("roots").toArray()) {
+        const QString path = value.toString();
+        if (!isPackagedSampleRoot(path))
+            data.roots.push_back(path);
+        else
+            removedPackagedSample = true;
+    }
 
     const QJsonObject playlists = root.value("playlists").toObject();
     for (auto it = playlists.constBegin(); it != playlists.constEnd(); ++it) {
         QStringList paths;
-        for (const QJsonValue &value : it.value().toArray())
-            paths.push_back(value.toString());
+        for (const QJsonValue &value : it.value().toArray()) {
+            const QString path = value.toString();
+            if (!isPackagedSampleTrack(path))
+                paths.push_back(path);
+            else
+                removedPackagedSample = true;
+        }
         data.customPlaylists.insert(it.key(), paths);
     }
 
     const QJsonObject offsets = root.value("lyricOffsets").toObject();
-    for (auto it = offsets.constBegin(); it != offsets.constEnd(); ++it)
-        data.lyricOffsets.insert(it.key(), static_cast<qint64>(it.value().toDouble()));
+    for (auto it = offsets.constBegin(); it != offsets.constEnd(); ++it) {
+        if (!isPackagedSampleTrack(it.key()))
+            data.lyricOffsets.insert(it.key(), static_cast<qint64>(it.value().toDouble()));
+        else
+            removedPackagedSample = true;
+    }
+    if (removedPackagedSample) {
+        // The in-memory migration must always take effect. Persist it when the
+        // library is writable, but do not show an alarming startup warning for
+        // a harmless best-effort cleanup (for example on a read-only copy).
+        save(data);
+    }
     return data;
 }
 

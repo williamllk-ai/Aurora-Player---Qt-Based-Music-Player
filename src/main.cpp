@@ -12,7 +12,7 @@ int main(int argc, char *argv[])
     QApplication application(argc, argv);
     QCoreApplication::setOrganizationName("SJTU");
     QCoreApplication::setApplicationName("AuroraPlayer");
-    QCoreApplication::setApplicationVersion("1.1.0");
+    QCoreApplication::setApplicationVersion("1.1.1");
     QSettings::setDefaultFormat(QSettings::IniFormat);
     application.setStyle("Fusion");
 

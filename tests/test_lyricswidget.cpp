@@ -1,8 +1,10 @@
 #include "lyrics/lrcparser.h"
 #include "ui/lyricswidget.h"
 #include "ui/turntablewidget.h"
+#include "ui/videosurfacewidget.h"
 
 #include <QSignalSpy>
+#include <QVideoWidget>
 #include <QtTest>
 #include <cmath>
 
@@ -14,6 +16,7 @@ private slots:
     void browserReturnsToPlaybackAfterTimeout();
     void turntableRotatesAndMovesTonearmWithPlayback();
     void turntableRpmMatchesRotationAndThemeChangesDeck();
+    void videoSurfaceUsesNativeVideoWidget();
 };
 
 namespace {
@@ -122,6 +125,13 @@ void LyricsWidgetTests::turntableRpmMatchesRotationAndThemeChangesDeck()
     light.fill(Qt::transparent);
     turntable.render(&light);
     QVERIFY(qGray(light.pixel(16, 16)) > qGray(dark.pixel(16, 16)) + 70);
+}
+
+void LyricsWidgetTests::videoSurfaceUsesNativeVideoWidget()
+{
+    VideoSurfaceWidget surface;
+    QVERIFY(qobject_cast<QVideoWidget *>(&surface) != nullptr);
+    QVERIFY(surface.videoSink() != nullptr);
 }
 
 QTEST_MAIN(LyricsWidgetTests)

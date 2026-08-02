@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aurora Player - 课程大作业答辩</title>
+  <style>
+    :root {
+      --ink: #172033;
+      --muted: #5f6b7d;
+      --paper: #f7f8fb;
+      --white: #ffffff;
+      --line: #d9deea;
+      --soft: #eef1f8;
+      --accent: #6848dc;
+      --accent-soft: #eee9ff;
+      --good: #16794a;
+      --code: #111827;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      color: var(--ink);
+      background: var(--paper);
+      font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+    }
+    button { font: inherit; }
+    .deck { position: relative; width: 100vw; height: 100vh; }
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: clamp(12px, 1.7vh, 22px);
+      padding: clamp(24px, 3.2vw, 54px) clamp(30px, 4.7vw, 78px) clamp(22px, 3vw, 46px);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateX(2%);
+      transition: opacity .18s ease, transform .18s ease;
+      background:
+        linear-gradient(90deg, var(--accent) 0 8px, transparent 8px),
+        var(--paper);
+    }
+    .slide.active { opacity: 1; visibility: visible; transform: none; }
+    header { display: flex; align-items: end; justify-content: space-between; gap: 28px; }
+    .section-label {
+      margin: 0 0 8px;
+      color: var(--accent);
+      font-size: clamp(12px, .95vw, 17px);
+      font-weight: 800;
+      letter-spacing: .12em;
+    }
+    h1, h2, h3, p, figure { margin-top: 0; }
+    h1 { margin-bottom: 12px; font-size: clamp(42px, 4.7vw, 74px); line-height: 1.08; letter-spacing: -.035em; }
+    h2 { margin-bottom: 0; font-size: clamp(29px, 3vw, 48px); line-height: 1.17; letter-spacing: -.02em; }
+    h3 { margin-bottom: 10px; font-size: clamp(19px, 1.55vw, 27px); }
+    .subtitle { margin: 0; color: var(--muted); font-size: clamp(16px, 1.35vw, 23px); line-height: 1.55; }
+    .counter { color: #7c8798; font-size: clamp(12px, .9vw, 16px); white-space: nowrap; }
+    .content { min-height: 0; display: grid; align-items: center; gap: clamp(18px, 2.5vw, 38px); }
+    .split { grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); }
+    .split-wide { grid-template-columns: minmax(0, .72fr) minmax(0, 1.28fr); }
+    .split-code { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+    .stack { display: grid; gap: 14px; align-content: center; min-height: 0; }
+    .hero-shot {
+      height: min(58vh, 660px);
+      border: 1px solid #cfd5e3;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #0d0f15;
+      box-shadow: 0 16px 38px rgba(33, 40, 60, .16);
+    }
+    .hero-shot img, .figure img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .figure {
+      min-height: 0;
+      border: 1px solid #cfd5e3;
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--white);
+      box-shadow: 0 10px 28px rgba(33, 40, 60, .10);
+    }
+    .figure.dark { background: #0d0f15; }
+    .figure.tall { height: min(61vh, 690px); }
+    .figure.medium { height: min(45vh, 510px); }
+    .caption { margin: 8px 0 0; color: var(--muted); font-size: clamp(12px, .92vw, 16px); line-height: 1.45; }
+    .facts { margin: 18px 0 0; padding-left: 1.18em; font-size: clamp(16px, 1.2vw, 21px); line-height: 1.55; }
+    .facts li + li { margin-top: 8px; }
+    .facts strong { color: var(--accent); }
+    .keyline { border-top: 2px solid var(--ink); padding-top: 13px; }
+    .statement { margin: 0; font-size: clamp(22px, 2.25vw, 37px); line-height: 1.38; font-weight: 700; }
+    .cover-statement { font-size: clamp(20px, 1.75vw, 30px); }
+    .student-info {
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: clamp(15px, 1.15vw, 20px);
+      line-height: 1.8;
+    }
+    .tagline { color: var(--accent); font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; background: var(--white); font-size: clamp(12px, .91vw, 16px); }
+    th, td { padding: clamp(7px, .75vh, 11px) 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: #39445a; background: var(--soft); text-align: left; font-weight: 750; }
+    td.points { width: 56px; text-align: center; font-weight: 800; color: var(--accent); }
+    tr:last-child td { border-bottom: 0; }
+    .table-wrap { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .score-tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .score-total { margin: 12px 0 0; color: var(--muted); font-size: clamp(13px, 1vw, 17px); }
+    .score-total b { color: var(--good); }
+    .slide[data-title="评分项对应"] .content,
+    .slide[data-title="选做功能对应"] .content { align-items: stretch; }
+    .slide[data-title="评分项对应"] .content > div,
+    .slide[data-title="选做功能对应"] .content > div { display: flex; flex-direction: column; justify-content: center; }
+    .slide[data-title="评分项对应"] .score-tables,
+    .slide[data-title="选做功能对应"] .score-tables { gap: 22px; }
+    .slide[data-title="评分项对应"] table,
+    .slide[data-title="选做功能对应"] table { font-size: clamp(15px, 1.2vw, 21px); }
+    .slide[data-title="评分项对应"] th,
+    .slide[data-title="评分项对应"] td,
+    .slide[data-title="选做功能对应"] th,
+    .slide[data-title="选做功能对应"] td { padding: clamp(12px, 1.28vh, 18px) 15px; line-height: 1.35; }
+    .slide[data-title="评分项对应"] th,
+    .slide[data-title="选做功能对应"] th { font-size: clamp(15px, 1.22vw, 21px); }
+    .slide[data-title="评分项对应"] .score-total,
+    .slide[data-title="选做功能对应"] .score-total { margin-top: 18px; font-size: clamp(15px, 1.13vw, 20px); line-height: 1.55; }
+    code {
+      padding: .08em .34em;
+      border: 1px solid #d8d0f6;
+      border-radius: 4px;
+      color: #4b2eba;
+      background: #f1edff;
+      font: .94em Consolas, "Cascadia Mono", monospace;
+    }
+    .workflow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    .workflow-step { position: relative; padding: 11px 10px; border-top: 3px solid var(--accent); background: var(--white); font-size: clamp(11px, .83vw, 14px); line-height: 1.4; }
+    .workflow-step b { display: block; margin-bottom: 4px; color: var(--accent); }
+    .annotate { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .annotation { padding-top: 10px; border-top: 3px solid var(--accent); font-size: clamp(14px, 1.05vw, 18px); line-height: 1.45; }
+    .annotation b { display: block; margin-bottom: 4px; }
+    .annotation span { color: var(--muted); }
+    pre { margin: 0; white-space: pre-wrap; }
+    .tree, .code {
+      border-radius: 8px;
+      background: var(--code);
+      color: #e8edf8;
+      font-family: Consolas, "Cascadia Mono", monospace;
+      font-size: clamp(12px, .92vw, 16px);
+      line-height: 1.5;
+      overflow: hidden;
+    }
+    .tree { padding: clamp(15px, 1.5vw, 24px); }
+    .code { display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+    .code-title { padding: 9px 14px; border-bottom: 1px solid #30394b; color: #aeb9cc; font-size: clamp(11px, .82vw, 14px); }
+    .code pre { padding: clamp(14px, 1.35vw, 22px); overflow: auto; }
+    .kw { color: #c8a8ff; }
+    .type { color: #7dd3fc; }
+    .fn { color: #f9c97b; }
+    .str { color: #86efac; }
+    .cm { color: #8290a5; }
+    .responsibility { display: grid; grid-template-columns: 150px minmax(0, 1fr); border-top: 1px solid var(--line); padding: 9px 0; gap: 14px; font-size: clamp(13px, 1vw, 17px); line-height: 1.45; }
+    .responsibility:first-child { border-top: 2px solid var(--ink); }
+    .responsibility b { color: var(--accent); font-family: Consolas, monospace; }
+    .pipeline { display: flex; align-items: stretch; gap: 8px; margin-top: 14px; }
+    .pipeline span { flex: 1; padding: 11px 10px; border: 1px solid var(--line); background: var(--white); text-align: center; font-size: clamp(12px, .92vw, 16px); line-height: 1.35; }
+    .pipeline i { align-self: center; color: var(--accent); font-style: normal; font-size: 20px; }
+    .evidence { padding: 12px 15px; border-left: 4px solid var(--accent); background: var(--accent-soft); font-size: clamp(13px, 1vw, 17px); line-height: 1.5; }
+    .evidence b { color: #4b2eba; }
+    .two-figures { display: grid; grid-template-columns: 1.04fr .96fr; gap: 14px; min-height: 0; }
+    .two-figures figure { margin: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+    .two-figures .figure { min-height: 0; }
+    .two-figures figcaption { padding-top: 7px; color: var(--muted); font-size: clamp(11px, .85vw, 15px); }
+    .proof-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      height: min(68vh, 690px);
+      min-height: 0;
+    }
+    .proof-card {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      min-height: 0;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--white);
+      box-shadow: 0 8px 24px rgba(33, 40, 60, .09);
+    }
+    .proof-card img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; background: #0d0f15; }
+    .proof-caption { display: flex; align-items: baseline; gap: 9px; padding: 8px 11px 9px; color: var(--muted); font-size: clamp(11px, .86vw, 15px); line-height: 1.35; }
+    .proof-caption b { color: var(--ink); white-space: nowrap; }
+    .proof-tag { padding: 2px 6px; border-radius: 999px; color: #4b2eba; background: var(--accent-soft); font-weight: 800; white-space: nowrap; }
+    .tech-proof-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      height: min(66vh, 670px);
+      min-height: 0;
+    }
+    .tech-proof-card {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--white);
+      box-shadow: 0 8px 24px rgba(33, 40, 60, .09);
+    }
+    .tech-proof-card figure { min-height: 0; margin: 0; overflow: hidden; border-bottom: 1px solid var(--line); background: #11141c; }
+    .tech-proof-card img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .tech-proof-body { padding: 12px 14px 14px; }
+    .tech-proof-body h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+    .tech-index { color: var(--accent); font: 800 .7em Consolas, monospace; letter-spacing: .08em; }
+    .tech-flow { margin: 0 0 8px; color: #3e485b; font-size: clamp(11px, .82vw, 14px); line-height: 1.5; }
+    .tech-result { margin: 0; color: var(--muted); font-size: clamp(12px, .9vw, 15px); line-height: 1.45; }
+    .bug-table td:first-child { width: 23%; font-weight: 700; }
+    .bug-table td:nth-child(2) { width: 30%; }
+    .test-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .test-item { padding: 13px 14px; border-top: 3px solid var(--good); background: var(--white); box-shadow: 0 4px 14px rgba(33, 40, 60, .07); }
+    .test-item b { display: block; margin-bottom: 5px; color: var(--good); font-size: clamp(17px, 1.25vw, 22px); }
+    .test-item span { color: var(--muted); font-size: clamp(12px, .9vw, 15px); line-height: 1.4; }
+    .terminal { padding: 16px 18px; border-radius: 8px; background: #10151f; color: #dce8df; font: clamp(13px, 1vw, 17px)/1.55 Consolas, monospace; white-space: pre-wrap; }
+    .terminal .ok { color: #77e2a8; }
+    .limits { display: grid; gap: 12px; }
+    .limit { display: grid; grid-template-columns: 115px 1fr; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); font-size: clamp(14px, 1.06vw, 18px); line-height: 1.45; }
+    .limit:first-child { border-top: 2px solid var(--ink); }
+    .limit b { color: var(--accent); }
+    footer { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-right: 86px; color: #7a8495; font-size: clamp(11px, .78vw, 14px); }
+    .source { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kbd { white-space: nowrap; }
+    kbd { padding: 2px 6px; border: 1px solid #cdd3df; border-bottom-width: 2px; border-radius: 4px; background: var(--white); }
+    .progress { position: fixed; z-index: 30; left: 0; bottom: 0; height: 4px; background: var(--accent); transition: width .16s ease; }
+    .nav { position: fixed; z-index: 30; right: 18px; bottom: 16px; display: flex; gap: 7px; }
+    .nav button { width: 38px; height: 38px; border: 1px solid #cdd3df; border-radius: 50%; background: rgba(255,255,255,.92); color: var(--ink); cursor: pointer; }
+    .nav button:hover { border-color: var(--accent); color: var(--accent); }
+    @media (max-aspect-ratio: 4/3) {
+      .content.split, .content.split-wide, .content.split-code { grid-template-columns: 1fr; }
+      .content.oop-split { grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); gap: 12px; }
+      .content.oop-split-code { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      .oop-split .responsibility { grid-template-columns: 112px minmax(0, 1fr); gap: 8px; padding: 6px 0; font-size: 12px; }
+      .oop-split .facts { font-size: 13px; line-height: 1.4; }
+      .oop-split .tree, .oop-split-code .code { font-size: 10px; line-height: 1.4; }
+      .oop-split .pipeline span { padding: 8px 5px; font-size: 10px; }
+      .oop-split .evidence, .oop-split-code .evidence { padding: 8px 10px; font-size: 11px; }
+      .oop-split-code table { font-size: 10px; }
+      .oop-split-code th, .oop-split-code td { padding: 5px 6px; }
+      .score-tables { grid-template-columns: 1fr; }
+      .workflow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .figure.tall { height: 39vh; }
+      .hero-shot { height: 42vh; }
+      .two-figures { grid-template-columns: 1fr 1fr; }
+      .proof-grid { height: min(70vh, 700px); gap: 10px; }
+      .proof-caption { padding: 6px 8px 7px; }
+      .tech-proof-grid { height: min(66vh, 570px); gap: 8px; }
+      .tech-proof-body { padding: 8px 9px 10px; }
+      .tech-proof-body h3 { margin-bottom: 5px; font-size: clamp(15px, 1.7vw, 20px); }
+      .tech-flow { margin-bottom: 5px; }
+      .facts { margin-top: 8px; }
+    }
+    @media print {
+      html, body { overflow: visible; background: white; }
+      .deck { height: auto; }
+      .slide { position: relative; width: 13.333in; height: 7.5in; opacity: 1; visibility: visible; transform: none; page-break-after: always; }
+      .nav, .progress { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="deck" aria-label="Aurora Player 课程答辩演示">
+    <section class="slide active" data-title="封面">
+      <header>
+        <div><p class="section-label">程序设计实践 - 大作业答辩</p><h1>Aurora Player</h1><p class="subtitle">基于 Qt 6 Widgets、C++17 与 CMake 的桌面音乐播放器</p></div>
+        <span class="counter"></span>
+      </header>
+      <div class="content split-wide">
+        <div>
+          <p class="statement cover-statement">逐项演示必做/选做功能 <br> 说明面向对象设计与 AI 协作过程</p>
+          <div class="student-info">
+            姓名：陆霖堃<br>
+            学号：525030910103<br>
+            构建环境：Qt 6.11.1 / MinGW 13.1 / CMake / Ninja<br>
+            仓库：https://github.com/williamllk-ai/Aurora-Player---Qt-Based-Music-Player
+          </div>
+        </div>
+        <figure class="hero-shot"><img src="../demo/screenshots/01-playback-lyrics.png" alt="Aurora Player 实际运行界面"></figure>
+      </div>
+      <footer><span class="source">材料依据：答辩要求.pdf、作业评分细则与当前项目源码</span><span class="kbd"><kbd>←</kbd> <kbd>→</kbd> 翻页　<kbd>F</kbd> 全屏</span></footer>
+    </section>
+
+    <section class="slide" data-title="评分项对应">
+      <header>
+        <div><p class="section-label">01 / 验收范围</p><h2>评分表中的每一项都有现场入口和代码落点</h2></div>
+        <span class="counter"></span>
+      </header>
+      <div class="content">
+        <div>
+          <div class="score-tables">
+            <div class="table-wrap"><table>
+              <thead><tr><th>评分项</th><th>分值</th><th>现场验收入口</th></tr></thead>
+              <tbody>
+                <tr><td>能编译、能运行</td><td class="points">8</td><td>CMake Configure / Build / Run</td></tr>
+                <tr><td>扫描与持久化</td><td class="points">9</td><td>Add folder、重启恢复、Rescan</td></tr>
+                <tr><td>播放控制与进度条</td><td class="points">11</td><td>播放/暂停/停止/切歌/音量/seek</td></tr>
+                <tr><td>歌曲信息</td><td class="points">4</td><td>扫描后立即显示标题、歌手、专辑、封面</td></tr>
+                <tr><td>歌词同步与微调</td><td class="points">20</td><td>同名 LRC、同步高亮、每曲 ±0.5 s</td></tr>
+                <tr><td>歌词拖动与跳转</td><td class="points">9</td><td>拖动浏览、中线播放键、3 秒回弹</td></tr>
+              </tbody>
+            </table></div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>评分项</th><th>分值</th><th>现场验收入口</th></tr></thead>
+              <tbody>
+                <tr><td>三种播放模式</td><td class="points">4</td><td>列表循环 / 单曲循环 / 随机</td></tr>
+                <tr><td>搜索过滤</td><td class="points">4</td><td>标题、歌手、专辑、文件名实时过滤</td></tr>
+                <tr><td>异步转码</td><td class="points">10</td><td>批量队列、进度、播放界面保持响应</td></tr>
+                <tr><td>QSS 美化</td><td class="points">3</td><td>亮/暗主题、悬停、选中与圆角</td></tr>
+                <tr><td>代码设计</td><td class="points">8</td><td>职责拆分、封装、组合、两处策略多态</td></tr>
+                <tr><td><b>必做小计</b></td><td class="points"><b>90</b></td><td>9 项必做、构建运行和代码设计均已实现</td></tr>
+              </tbody>
+            </table></div>
+          </div>
+          <p class="score-total"><b>完成情况：</b>必做部分 90 分对应项全部实现；下一页逐项列出已经完成的选做/加分功能。</p>
+        </div>
+      </div>
+      <footer><span class="source">来源：《大作业-音乐播放器.pdf》第三、四、八节</span><span>现场先演示，设计页择重点讲</span></footer>
+    </section>
+
+    <section class="slide" data-title="选做功能对应">
+      <header>
+        <div><p class="section-label">02 / 选做与加分</p><h2>PDF 列出的 8 类选做功能均有对应实现</h2></div>
+        <span class="counter"></span>
+      </header>
+      <div class="content">
+        <div>
+          <div class="score-tables">
+            <div class="table-wrap"><table>
+              <thead><tr><th>PDF 选做项</th><th>已完成的实现</th></tr></thead>
+              <tbody>
+                <tr><td>歌词特效</td><td>Classic/Karaoke 多态；当前行居中放大，并按句内进度从左向右渐变高亮</td></tr>
+                <tr><td>音频可视化/频谱</td><td><code>QAudioDecoder</code> PCM 包络 + 播放缓冲 2048 点 FFT、28 段频谱</td></tr>
+                <tr><td>MV/视频播放</td><td>使用 Qt Multimedia 视频输出播放 MP4 等常见视频格式</td></tr>
+                <tr><td>封面与标签</td><td>扫描阶段读取标题、歌手、专辑和封面，不必先播放一次</td></tr>
+              </tbody>
+            </table></div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>PDF 选做项</th><th>已完成的实现</th></tr></thead>
+              <tbody>
+                <tr><td>转码增强</td><td>批量队列、格式/码率/采样率选择、单项与总体百分比</td></tr>
+                <tr><td>多主题/换肤</td><td>暗色与亮色运行时切换，并记住上次选择</td></tr>
+                <tr><td>自建歌单/分类</td><td>新建、Add to、Move to、Remove、Delete list，全部持久化</td></tr>
+                <tr><td>记住上次播放</td><td>下次启动恢复上次歌曲和播放进度</td></tr>
+              </tbody>
+            </table></div>
+          </div>
+          <div class="annotate" style="margin-top:14px">
+            <div class="annotation"><b>选做分数</b><span>PDF 规定最多 +10，以上 8 类均完成，按质量接受验收。</span></div>
+            <div class="annotation"><b>额外于 PDF</b><span>双语上下分行、黑胶唱臂、同曲 Audio/MV、响应式三栏、确认式 Reset。</span></div>
+            <div class="annotation"><b>测试驱动完善</b><span>视频首帧恢复、列表不跳动、滑块防遮挡、Portable 独立运行。</span></div>
+          </div>
+        </div>
+      </div>
+      <footer><span class="source">来源：《大作业-音乐播放器.pdf》第四、八节与当前源码</span><span>必做 90 + 选做最多 10</span></footer>
+    </section>
+
+    <section class="slide" data-title="真实界面">
+      <header>
+        <div><p class="section-label">03 / 实际运行效果</p><h2>主界面按“选歌 - 播放 - 跟唱”分成三个区域</h2></div>
+        <span class="counter"></span>
+      </header>
+      <div class="content">
+        <figure class="hero-shot"><img src="../demo/screenshots/01-playback-lyrics.png" alt="深色主题下的主界面"></figure>
+        <div class="annotate">
+          <div class="annotation"><b>Library</b><span>递归扫描、搜索、自建歌单、Rescan 与安全 Reset</span></div>
+          <div class="annotation"><b>Now Playing</b><span>元数据、黑胶动画、PCM 波形、播放控制、Audio/MV</span></div>
+          <div class="annotation"><b>Lyrics</b><span>同步高亮、双语 Karaoke、偏移微调、拖动跳转与回弹</span></div>
+        </div>
+      </div>
+      <footer><span class="source">截图：demo/screenshots/01-playback-lyrics.png</span><span>所有控件均来自当前程序运行结果</span></footer>
+    </section>
+
+    <section class="slide" data-title="多类协作架构">
+      <header>
+        <div><p class="section-label">04 / 类拆分与单一职责</p><h2>不是一个“大 MainWindow”：多个职责类分别实现功能，再由窗口协调</h2></div>
+        <span class="counter"></span>
+      </header>
+      <div class="content split oop-split">
+        <pre class="tree">左侧是“类按职责分组”，不是全部功能都写在 MainWindow 中
+music-player/
+├─ CMakeLists.txt
+├─ src/
+│  ├─ model/       Track、Playlist、PlaybackStrategy  // 数据与规则
+│  ├─ lyrics/      LrcParser、LyricsDocument          // 歌词数据
+│  ├─ player/      PlayerController                    // 播放适配
+│  ├─ services/    LibraryRepository、Transcoder、     // 扫描/耗时任务
+│  │               WaveformAnalyzer
+│  └─ ui/          MainWindow、LyricsWidget、          // 只绘制/交互
+│                  TurntableWidget、WaveformWidget、
+│                  VideoSurfaceWidget
+├─ resources/      QSS 与资源文件
+├─ tests/          core、lyrics_widget、gui_smoke
+├─ test_media/     CC0 WAV/LRC 测试材料
+└─ docs/           设计报告与完整测试流程</pre>
+        <div class="stack">
+          <div class="responsibility"><b>模型与规则：3 类</b><span><code>Track</code> 保存歌曲信息；<code>Playlist</code> 管集合和当前项；<code>PlaybackStrategy</code> 决定下一首算法。</span></div>
+          <div class="responsibility"><b>曲库与播放：2 类</b><span><code>LibraryRepository</code> 统一扫描、标签、Audio/MV 配对和 JSON；<code>PlayerController</code> 封装播放、暂停、跳转与状态信号。</span></div>
+          <div class="responsibility"><b>歌词：3 类</b><span><code>LrcParser</code> 解析文件，<code>LyricsWidget</code> 管同步与交互，<code>LyricsRenderer</code> 只绘制歌词效果。</span></div>
+          <div class="responsibility"><b>耗时服务与显示：6 类</b><span><code>Transcoder</code>/<code>WaveformAnalyzer</code> 分别处理转码与 PCM/FFT；Turntable、Waveform、Video 等 Widget 只显示自己的区域。</span></div>
+          <div class="evidence"><b>MainWindow 只做什么？</b>它是<b>组合根</b>：创建并持有这些对象、布置三栏界面、连接信号槽、响应按钮后发起协调。<br><b>它不做什么？</b>不实现扫描、元数据解析、播放底层、FFT、FFmpeg 转码或歌词绘制；这些均由上面的专门类完成，因此可独立修改和测试。</div>
+        </div>
+      </div>
+      <footer><span class="source">源码：track.*、playlist.*、libraryrepository.*、playercontroller.*、src/ui/</span><span>单一职责：一个类只有一个主要变化原因</span></footer>
+    </section>
+
+    <section class="slide" data-title="面向对象设计">
+      <header>
+        <div><p class="section-label">05 / 多态与开闭原则 - 答辩重点</p><h2>两个抽象接口，把“可变行为”从调用者中抽离</h2></div>
+        <span class="counter"></span>
+      </header>
+      <div class="content split-code oop-split-code">
+        <div class="stack">
+          <div class="code">
+            <div class="code-title">src/model/playbackstrategy.h</div>
+            <pre><span class="kw">class</span> <span class="type">PlaybackStrategy</span> {
+<span class="kw">public</span>:
+  <span class="kw">virtual</span> ~PlaybackStrategy() = <span class="kw">default</span>;
+  <span class="kw">virtual</span> <span class="type">int</span> <span class="fn">nextIndex</span>(int current,
+                        int count) <span class="kw">const</span> = 0;
+  <span class="kw">virtual</span> <span class="type">QString</span> <span class="fn">label</span>() <span class="kw">const</span> = 0;
+};
+
+<span class="kw">class</span> <span class="type">ListLoopStrategy</span> final
+  : <span class="kw">public</span> PlaybackStrategy { ... };
+<span class="kw">class</span> <span class="type">RepeatOneStrategy</span> final
+  : <span class="kw">public</span> PlaybackStrategy { ... };
+<span class="kw">class</span> <span class="type">ShuffleStrategy</span> final
+  : <span class="kw">public</span> PlaybackStrategy { ... };</pre>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>实现类</th><th><code>nextIndex</code> 行为</th></tr></thead>
+            <tbody>
+              <tr><td>ListLoopStrategy</td><td>返回 <code>(current + 1) % count</code></td></tr>
+              <tr><td>RepeatOneStrategy</td><td>继续返回当前下标</td></tr>
+              <tr><td>ShuffleStrategy</td><td>随机选择一个不同于当前项的下标</td></tr>
+            </tbody>
+          </table></div>
+          <div class="evidence"><b>调用者：</b><code>Playlist</code> 持有 <code>unique_ptr&lt;PlaybackStrategy&gt;</code>，统一调用 <code>nextIndex()</code>；播放流程不需要判断三种算法。</div>
+        </div>
+        <div class="stack">
+          <div class="code">
+            <div class="code-title">src/ui/lyricsrenderer.h</div>
+            <pre><span class="kw">class</span> <span class="type">LyricsRenderer</span> {
+<span class="kw">public</span>:
+  <span class="kw">virtual</span> <span class="type">void</span> <span class="fn">drawLine</span>(
+      QPainter&amp;, <span class="kw">const</span> LyricPaintContext&amp;) <span class="kw">const</span> = 0;
+};
+
+<span class="type">ClassicLyricsRenderer</span>  /  <span class="type">KaraokeLyricsRenderer</span>
+              ↓ runtime object replacement
+<span class="type">unique_ptr</span>&lt;LyricsRenderer&gt; m_renderer;
+m_renderer-&gt;<span class="fn">drawLine</span>(painter, context);</pre>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>基类指针实际指向</th><th>同一条调用实际执行</th><th>保持不变</th></tr></thead>
+            <tbody>
+              <tr><td><code>ClassicLyricsRenderer</code></td><td>普通歌词绘制</td><td rowspan="2">LRC 解析、浏览、偏移与 <code>drawLine()</code> 调用点</td></tr>
+              <tr><td><code>KaraokeLyricsRenderer</code></td><td>逐字渐变绘制</td></tr>
+            </tbody>
+          </table></div>
+          <div class="evidence"><b>多态发生点：</b>切换时的 <code>if/switch</code> 只选择对象；真正的运行时多态发生在基类指针调用 <code>m_renderer-&gt;drawLine(...)</code> 时。新增特效只需增加 Renderer 实现类并登记创建入口。</div>
+        </div>
+      </div>
+      <footer><span class="source">源码：playbackstrategy.*、playlist.cpp、lyricsrenderer.*、lyricswidget.cpp</span><span>同一接口 / 多种实现 / 调用者依赖抽象</span></footer>
+    </section>
+
+    <section class="slide" data-title="播放器封装">
+      <header>
+        <div><p class="section-label">06 / 封装、组合与信号槽 - 答辩重点</p><h2>界面依赖自己的接口，由组合对象和信号槽协作</h2></div>
+        <span class="counter"></span>
+      </header>
+      <div class="content split oop-split">
+        <div class="stack">
+          <div class="pipeline"><span>MainWindow / Widgets</span><i>→</i><span>PlayerController</span><i>→</i><span>QMediaPlayer<br>QAudioOutput<br>QAudioBufferOutput</span></div>
+          <ul class="facts">
+            <li><b>三个 Qt 对象：</b><code>QMediaPlayer</code> 负责媒体播放与状态；<code>QAudioOutput</code> 负责扬声器音量输出；<code>QAudioBufferOutput</code> 把实时 PCM 缓冲交给分析模块。</li>
+            <li><b>封装框架：</b>界面只调用 <strong>play / pause / stop / seek / setVolume</strong>，位置、时长、元数据与结束状态通过控制器信号返回。</li>
+            <li><b>界面与数据分离：</b><code>Track</code>/<code>Playlist</code>/<code>LibraryData</code> 不负责控件绘制，Widget 不负责扫描和持久化。</li>
+          </ul>
+          <div class="evidence"><b>解耦效果：</b>Qt 多媒体调用集中在 <code>PlayerController</code>；播放控制、音频分析和波形绘制由不同对象承担，界面控件不直接操作 <code>QMediaPlayer</code>。</div>
+        </div>
+        <div class="stack">
+          <pre class="tree">MainWindow  <span class="cm">// 组合根：负责组装，不包办实现</span>
+├─ Playlist             <span class="cm">// 领域模型</span>
+├─ LibraryRepository    <span class="cm">// 数据入口</span>
+├─ PlayerController     <span class="cm">// 媒体适配器</span>
+├─ Transcoder           <span class="cm">// 转码服务</span>
+├─ WaveformAnalyzer     <span class="cm">// 分析服务</span>
+└─ Lyrics / Waveform / Turntable / Video Widgets</pre>
+          <div>
+            <h3>信号槽只传事件，不互相掌管内部状态</h3>
+            <div class="pipeline"><span>PlayerController<br><code>positionChanged</code></span><i>→</i><span>MainWindow slot</span><i>→</i><span>进度条<br>LyricsWidget</span></div>
+            <div class="pipeline"><span>LyricsWidget<br><code>seekRequested</code></span><i>→</i><span>MainWindow slot</span><i>→</i><span>PlayerController<br><code>seek</code></span></div>
+            <div class="pipeline"><span>PCM buffer</span><i>→</i><span>WaveformAnalyzer</span><i>→</i><span>WaveformWidget</span></div>
+          </div>
+          <div class="evidence"><b>组合而非巨型继承：</b><code>MainWindow</code> 拥有若干职责明确的小对象；替换一个服务或 Widget 时，不需要建立复杂的窗口继承层次。</div>
+        </div>
+      </div>
+      <footer><span class="source">源码：playercontroller.*、mainwindow.h/.cpp、playlist.h、lyricswidget.h</span><span>封装框架 / 对象组合 / UI-数据分离 / 信号槽解耦</span></footer>
+    </section>
+
+    <section class="slide" data-title="歌词重点">
+      <header>
+        <div><p class="section-label">07 / 歌词实现 - 29 分重点</p><h2>歌词模型同时支持同步、双语、拖动浏览和跳转</h2></div>
+        <span class="counter"></span>
+      </header>
+      <div class="content split-wide">
+        <div class="stack">
+          <pre class="tree">LyricLine
+├─ timeMs
+├─ text
+└─ translation
+
+播放态: position → 二分查找当前行 → 自动居中
+浏览态: drag/wheel → browseCenter → 中线候选行
+跳转:   seekRequested(effectiveTime)
+回弹:   QTimer 3 s → returnToPlayback
+微调:   fileOffset + per-track userOffset</pre>
+          <ul class="facts">
+            <li>解析 UTF-8、BOM、GB18030/GBK、多时间戳和 <code>[offset:]</code>。</li>
+            <li>原文与译文保存在同一 <code>LyricLine</code>，共用一个 0-1 Karaoke 进度。</li>
+            <li>拖动时暂停自动跟随；点击中线按钮 seek，不点击则定时回弹。</li>
+          </ul>
+          <div class="evidence"><b>自动测试：</b>双语块解析、用户偏移、拖动后出现中线按钮、点击 seek、超时回弹均有 Qt Test 覆盖。</div>
+        </div>
+        <figure class="figure tall dark"><img src="../demo/screenshots/04-bilingual-turntable.png" alt="双语 Karaoke 歌词和黑胶播放效果"></figure>
+      </div>
+      <footer><span class="source">源码：lrcparser.*、lyricswidget.*、lyricsrenderer.*；截图 04</span><span>对应必做 4、5 与歌词特效加分</span></footer>
+    </section>
+
+    <section class="slide" data-title="高阶媒体能力">
+      <header>
+        <div><p class="section-label">08 / 关键技术与取舍</p><h2>三条技术链路，用三张实机截图逐项证明</h2></div>
+        <span class="counter"></span>
+      </header>
+      <div class="content">
+        <div class="tech-proof-grid">
+          <article class="tech-proof-card">
+            <figure><img src="../demo/screenshots/06-pcm-fft-spectrum.png" alt="播放器中的整曲 PCM 波形和实时 28 段频谱"></figure>
+            <div class="tech-proof-body">
+              <h3><span class="tech-index">01</span>PCM / FFT 可视化</h3>
+              <p class="tech-flow"><code>QAudioDecoder</code> → RMS / Peak → 整曲波形<br><code>QAudioBufferOutput</code> → 2048 点 Hann FFT → 28 段频谱</p>
+              <p class="tech-result">图中上层波形随播放填充，下层频谱由当前 PCM 缓冲实时跳动。</p>
+            </div>
+          </article>
+          <article class="tech-proof-card">
+            <figure><img src="../demo/screenshots/03-transcode-status.png" alt="FFmpeg 批量转码窗口显示队列进度和完成状态"></figure>
+            <div class="tech-proof-body">
+              <h3><span class="tech-index">02</span>异步批量转码</h3>
+              <p class="tech-flow"><code>QProcess</code> → FFmpeg 串行队列 → 解析 Duration / time → 进度与状态信号</p>
+              <p class="tech-result">外部进程承担耗时任务；图中队列、单项进度和完成状态可见，主界面保持响应。</p>
+            </div>
+          </article>
+          <article class="tech-proof-card">
+            <figure><img src="../demo/screenshots/10-mv-playing.png" alt="Aurora Player 内正在播放配套 MV"></figure>
+            <div class="tech-proof-body">
+              <h3><span class="tech-index">03</span>同曲 Audio / MV</h3>
+              <p class="tech-flow">保存 position / state → 切换媒体源 → 等待有效首帧 → seek 二次校正</p>
+              <p class="tech-result">MP3 与同名 MP4 合并为一个 Track；图中是真实 MV 画面，并保留进度、歌词和切回 Audio 的入口。</p>
+            </div>
+          </article>
+        </div>
+      </div>
+      <footer><span class="source">源码：waveformanalyzer.cpp、transcoder.cpp、videosurfacewidget.cpp；截图 03、06、10</span><span>取舍：后台解码、播放缓冲、外部进程，均不阻塞 UI</span></footer>
+    </section>
+
+    <section class="slide" data-title="AI 协作">
+      <header>
+        <div><p class="section-label">09 / 与 AI 协作 - 答辩重点</p><h2>我主导需求、测试和验收，AI 辅助实现与排查</h2></div>
+        <span class="counter"></span>
+      </header>
+      <div class="content">
+        <div class="workflow">
+          <div class="workflow-step"><b>1. 我读要求</b>对照 PDF 和 samples 拆出必做、选做、目录与测试标准</div>
+          <div class="workflow-step"><b>2. AI 搭骨架</b>按限定目录检索代码、提出设计并生成候选补丁</div>
+          <div class="workflow-step"><b>3. 我个人测试</b>用真实 MP3/LRC/MP4 逐项运行，截图指出不符合预期的位置</div>
+          <div class="workflow-step"><b>4. 朋友试用</b>收集不同窗口、便携包和操作顺序下的新问题</div>
+          <div class="workflow-step"><b>5. 我决定验收</b>要求修正、重建、CTest 和打包复测，决定接受或继续迭代</div>
+        </div>
+        <div class="table-wrap"><table class="bug-table">
+          <thead><tr><th>我的工作</th><th>我怎样把反馈变成要求</th><th>AI 辅助与我的验收</th></tr></thead>
+          <tbody>
+            <tr><td>开工与任务拆分</td><td>我提供 PDF、samples、测试媒体和构建方式，要求先覆盖全部必做，再逐项完成选做。</td><td>AI 辅助建立分层 CMake 工程；我按评分表逐项运行并决定后续优先级。</td></tr>
+            <tr><td>个人反复测试</td><td>我用截图明确指出频谱不动、双语挤行、列表跳动、控件遮挡、MV 绿屏等现象。</td><td>AI 定位并给出修正；我用同一首真实歌曲和固定步骤复测，不合格就继续修改。</td></tr>
+            <tr><td>邀请朋友试用</td><td>朋友重点测试窗口缩放、分隔线、便携包和无开发环境启动，发现仅源码机上不易暴露的问题。</td><td>我整理复现步骤和目标行为，再让 AI 辅助修复；最终从 ZIP 解压重新启动验收。</td></tr>
+            <tr><td>质量与提交决策</td><td>我要求 README、测试流程、隐私排除、版本号和每个评分入口都能被审阅者理解。</td><td>AI 执行机械构建/检查；我确认测试结果、界面效果和最终提交范围。</td></tr>
+          </tbody>
+        </table></div>
+        <div class="annotate">
+          <div class="annotation"><b>我负责</b><span>读题、定需求、准备数据、个人/朋友测试、给出反馈、决定是否验收</span></div>
+          <div class="annotation"><b>Codex 辅助</b><span>检索代码、比较方案、生成补丁、执行构建与回归测试</span></div>
+          <div class="annotation"><b>有效提示结构</b><span>可观察症状 + 目标行为 + 明确验收条件</span></div>
+        </div>
+      </div>
+      <footer><span class="source">依据：实际迭代记录、源码修改与 tests/ 回归用例</span><span>不把“能编译”等同于“功能正确”</span></footer>
+    </section>
+
+    <section class="slide" data-title="构建与测试">
+      <header>
+        <div><p class="section-label">10 / 工程质量</p><h2>从空构建目录验证 Configure、Build、CTest 和程序启动</h2></div>
+        <span class="counter"></span>
+      </header>
+      <div class="content split">
+        <div class="stack">
+          <div class="terminal">Configure: <span class="ok">Passed</span>
+Build:     <span class="ok">Passed (38/38 steps)</span>
+
+1/3 core             <span class="ok">Passed</span>
+2/3 lyrics_widget    <span class="ok">Passed</span>
+3/3 gui_smoke        <span class="ok">Passed</span>
+
+<span class="ok">100% tests passed, 0 failed</span></div>
+          <div class="test-strip">
+            <div class="test-item"><b>14 个 core 用例</b><span>JSON、LRC、扫描、ID3、MV 配对、持久化、PCM、FFT</span></div>
+            <div class="test-item"><b>4 个 widget 用例</b><span>歌词拖动/回弹与唱盘旋转、唱臂、主题、RPM</span></div>
+            <div class="test-item"><b>1 个 GUI smoke</b><span>离屏启动 AuroraPlayer 并检查关键 UI 合约</span></div>
+          </div>
+        </div>
+        <div class="stack">
+          <pre class="tree">VS Code 现场构建
+
+1. 打开 music-player/
+2. CMake: Select a Kit
+3. CMake: Configure
+4. CMake: Build
+5. 运行目标 AuroraPlayer
+6. CMake: Run Tests</pre>
+          <ul class="facts">
+            <li>提交包不包含 <code>build/</code>、CMakeCache、IDE 状态或本机运行数据。</li>
+            <li>不包含私人 MP3/LRC/MP4；仅保留带许可证的 CC0 测试音频。</li>
+            <li><code>ffmpeg.exe</code> 不提交；README 写明放置位置和 <code>AURORA_FFMPEG</code> 配置。</li>
+          </ul>
+        </div>
+      </div>
+      <footer><span class="source">证据：构建验证记录.md、tests/、CMakeLists.txt</span><span>可复现构建是答辩和提交的前提</span></footer>
+    </section>
+
+    <section class="slide" data-title="总结与局限">
+      <header>
+        <div><p class="section-label">11 / 结论</p><h2>项目完成度由运行效果、对象边界和测试共同证明</h2></div>
+        <span class="counter"></span>
+      </header>
+      <div class="content split">
+        <div class="stack">
+          <p class="statement">现场验收关注 9 项必做；设计讲解重点说明两处多态、播放器封装和 AI 纠错闭环。</p>
+          <ul class="facts">
+            <li><strong>功能：</strong>曲库、播放、歌词、搜索、模式、转码和 QSS 均有直接操作入口。</li>
+            <li><strong>PDF 加分：</strong>Karaoke 特效、PCM/FFT、MV、封面标签、转码增强、双主题、歌单和断点恢复。</li>
+            <li><strong>个人扩展：</strong>双语上下分行、黑胶唱臂、同曲 Audio/MV、响应式布局和安全 Reset。</li>
+            <li><strong>工程：</strong>标准 CMake、多文件分层、18 个 Qt 测试方法与 GUI smoke。</li>
+          </ul>
+        </div>
+        <div class="limits">
+          <div class="limit"><b>已知边界</b><span>Windows 视频表现仍受 Qt Multimedia 后端和系统解码器影响；程序提供加载状态与错误提示。</span></div>
+          <div class="limit"><b>可继续拆分</b><span><code>MainWindow</code> 仍是组合根，后续可把 Library、Now Playing、Lyrics 三个面板拆成独立控制器。</span></div>
+          <div class="limit"><b>可继续扩展</b><span>逐字时间戳可扩展为 <code>WordTiming</code> 模型；大曲库扫描可进一步放入工作线程并建立增量索引。</span></div>
+          <div class="evidence"><b>答辩结束前回到程序：</b>补演老师指定的评分项，并现场展示 CMake/CTest 或对应源码。</div>
+        </div>
+      </div>
+      <footer><span class="source">完整操作步骤：docs/TEST_PLAN.md；完整设计：docs/DESIGN_REPORT.md</span><span>姓名 / 学号请在提交前填写</span></footer>
+    </section>
+  </main>
+
+  <div class="progress" aria-hidden="true"></div>
+  <nav class="nav" aria-label="幻灯片导航">
+    <button type="button" data-action="prev" aria-label="上一页">←</button>
+    <button type="button" data-action="next" aria-label="下一页">→</button>
+  </nav>
+
+  <script>
+    const slides = [...document.querySelectorAll('.slide')];
+    const progress = document.querySelector('.progress');
+    let index = 0;
+
+    function show(next) {
+      index = Math.max(0, Math.min(slides.length - 1, next));
+      slides.forEach((slide, i) => {
+        slide.classList.toggle('active', i === index);
+        const counter = slide.querySelector('.counter');
+        if (counter) counter.textContent = `${String(i + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+      });
+      progress.style.width = `${((index + 1) / slides.length) * 100}%`;
+      document.title = `${slides[index].dataset.title} - Aurora Player 答辩`;
+      history.replaceState(null, '', `#${index + 1}`);
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+
+    document.querySelector('[data-action="prev"]').addEventListener('click', () => show(index - 1));
+    document.querySelector('[data-action="next"]').addEventListener('click', () => show(index + 1));
+    addEventListener('keydown', (event) => {
+      if (['ArrowRight', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); show(index + 1); }
+      if (['ArrowLeft', 'PageUp'].includes(event.key)) { event.preventDefault(); show(index - 1); }
+      if (event.key.toLowerCase() === 'f') toggleFullscreen();
+      if (event.key === 'Home') show(0);
+      if (event.key === 'End') show(slides.length - 1);
+    });
+    let touchStartX = 0;
+    addEventListener('touchstart', event => { touchStartX = event.changedTouches[0].screenX; }, { passive: true });
+    addEventListener('touchend', event => {
+      const delta = event.changedTouches[0].screenX - touchStartX;
+      if (Math.abs(delta) > 55) show(index + (delta < 0 ? 1 : -1));
+    }, { passive: true });
+    const hashIndex = Number.parseInt(location.hash.slice(1), 10) - 1;
+    show(Number.isFinite(hashIndex) ? hashIndex : 0);
+  </script>
+</body>
+</html>

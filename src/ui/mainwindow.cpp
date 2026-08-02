@@ -400,10 +400,12 @@ void MainWindow::setupUi()
     root->addWidget(m_splitter, 1);
     setCentralWidget(central);
 
-    m_player->setVideoOutput(m_videoWidget->videoSink());
+    // Let QVideoWidget render native hardware frames directly. The old
+    // QVideoSink -> QImage conversion corrupts some Windows H.264 frames.
+    m_player->setVideoOutput(m_videoWidget);
     m_videoRevealTimer = new QTimer(this);
     m_videoRevealTimer->setSingleShot(true);
-    m_videoRevealTimer->setInterval(600);
+    m_videoRevealTimer->setInterval(3500);
 
     connect(addFolder, &QPushButton::clicked, this, &MainWindow::chooseFolder);
     connect(rescan, &QPushButton::clicked, this, &MainWindow::rescanLibrary);
@@ -523,28 +525,27 @@ void MainWindow::connectSignals()
     connect(m_videoRevealTimer, &QTimer::timeout, this, [this] {
         if (!m_waitingForVideoFrame)
             return;
-        applyPendingMediaSwitch();
-        // Some Windows multimedia backends can report PlayingState after a
-        // paused audio-to-video source change while producing neither position
-        // updates nor frames. Restarting playback breaks that false-playing state.
-        const QString source = m_player->sourcePath();
+        // A missing frame must leave the player recoverable. Do not repeatedly
+        // pause/play or seek the backend, because that can deadlock video seek.
+        m_waitingForVideoFrame = false;
+        m_videoRevealArmed = false;
+        m_pauseAfterVideoReveal = false;
+        m_progressSlider->setEnabled(true);
+        m_waveformWidget->setEnabled(true);
+        m_videoLoadingLabel->setText("MV did not produce a frame. Click Audio to return.");
         m_player->pause();
-        QTimer::singleShot(30, this, [this, source] {
-            if (m_waitingForVideoFrame && m_player->sourcePath() == source)
-                m_player->play();
-        });
-        m_videoRevealTimer->start(600);
+        statusBar()->showMessage("MV rendering timed out. The player is still usable; switch back to Audio.", 8000);
     });
 
     connect(m_progressSlider, &QSlider::sliderPressed, this, [this] { m_sliderDragging = true; });
     connect(m_progressSlider, &QSlider::sliderReleased, this, [this] {
         m_sliderDragging = false;
-        if (m_player->duration() > 0)
+        if (!m_waitingForVideoFrame && m_player->duration() > 0)
             m_player->seek(m_player->duration() * m_progressSlider->value() / 1000);
     });
     connect(m_volumeSlider, &QSlider::valueChanged, m_player, &PlayerController::setVolume);
     connect(m_waveformWidget, &WaveformWidget::seekRequested, this, [this](qreal ratio) {
-        if (m_player->duration() > 0)
+        if (!m_waitingForVideoFrame && m_player->duration() > 0)
             m_player->seek(qRound64(m_player->duration() * ratio));
     });
     connect(m_waveformAnalyzer, &WaveformAnalyzer::waveformReady,
@@ -556,6 +557,8 @@ void MainWindow::connectSignals()
     connect(m_waveformAnalyzer, &WaveformAnalyzer::spectrumReady,
             m_waveformWidget, &WaveformWidget::setSpectrum);
     connect(m_lyricsWidget, &LyricsWidget::seekRequested, this, [this](qint64 position) {
+        if (m_waitingForVideoFrame)
+            return;
         m_player->seek(position);
         m_player->play();
     });
@@ -1019,28 +1022,24 @@ void MainWindow::applyPendingMediaSwitch()
     const bool resume = m_resumeAfterMediaSwitch;
     m_mediaSwitchPositionMs = -1;
     m_resumeAfterMediaSwitch = false;
-    if (m_playingMv) {
+    const bool decodeForVideoFrame = m_playingMv;
+    if (decodeForVideoFrame) {
         m_videoRevealArmed = true;
         m_pauseAfterVideoReveal = !resume;
         m_videoLoadingLabel->setText("Opening MV...");
         m_videoRevealTimer->start();
     }
     m_player->seek(position);
-    // Changing source while paused does not reliably produce a video frame on
-    // every Qt backend. Decode briefly, then restore pause after the first frame.
-    QTimer::singleShot(0, this, [this, source = m_player->sourcePath()] {
-        if (m_waitingForVideoFrame && m_player->sourcePath() == source)
-            m_player->play();
-    });
+    // A paused source change may not decode a first frame. Start decoding once
+    // after the single restore seek, then pause again in revealVideo when needed.
     const QString source = m_player->sourcePath();
-    QTimer::singleShot(420, this, [this, position, source] {
-        if (m_player->sourcePath() == source
-            && std::abs(m_player->position() - position) > 1500) {
-            if (m_waitingForVideoFrame) {
-                m_videoLoadingLabel->setText("Aligning video position...");
-            }
-            m_player->seek(position);
-        }
+    QTimer::singleShot(120, this, [this, source, resume, decodeForVideoFrame] {
+        if (m_player->sourcePath() != source)
+            return;
+        if (resume || decodeForVideoFrame)
+            m_player->play();
+        else
+            m_player->pause();
     });
 }
 
@@ -1050,9 +1049,11 @@ void MainWindow::beginVideoReveal(const QString &sourcePath, bool resumePlayback
     m_videoRevealArmed = true;
     m_pauseAfterVideoReveal = !resumePlayback;
     m_videoRevealSource = QFileInfo(sourcePath).absoluteFilePath();
-    m_videoWidget->clearFrame();
+    m_videoLoadingLabel->setText("Loading MV...");
+    m_progressSlider->setEnabled(false);
+    m_waveformWidget->setEnabled(false);
     m_videoRevealTimer->start();
-    m_mediaStack->setCurrentWidget(m_videoWidget);
+    m_mediaStack->setCurrentWidget(m_videoLoadingPage);
 }
 
 void MainWindow::revealVideo()
@@ -1062,6 +1063,8 @@ void MainWindow::revealVideo()
     m_waitingForVideoFrame = false;
     m_videoRevealArmed = false;
     m_videoRevealTimer->stop();
+    m_progressSlider->setEnabled(true);
+    m_waveformWidget->setEnabled(true);
     m_mediaStack->setCurrentWidget(m_videoWidget);
     if (m_pauseAfterVideoReveal)
         m_player->pause();
@@ -1075,6 +1078,10 @@ void MainWindow::cancelVideoReveal()
     m_videoRevealArmed = false;
     m_pauseAfterVideoReveal = false;
     m_videoRevealSource.clear();
+    if (m_progressSlider)
+        m_progressSlider->setEnabled(true);
+    if (m_waveformWidget)
+        m_waveformWidget->setEnabled(true);
     if (m_videoRevealTimer)
         m_videoRevealTimer->stop();
 }

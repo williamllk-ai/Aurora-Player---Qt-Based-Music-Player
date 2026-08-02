@@ -22,6 +22,7 @@ private slots:
     void scannerPairsAudioAndMvWithoutDuplicateTrack();
     void libraryPersistenceRoundTrip();
     void libraryPersistenceCanBeReset();
+    void libraryLoadRemovesObsoletePackagedSample();
     void pcmEnvelopeTracksQuietAndLoudSections();
     void fftSpectrumLocatesLowAndHighTones();
     void playbackBufferProducesRealtimeSpectrum();
@@ -257,6 +258,40 @@ void CoreTests::libraryPersistenceCanBeReset()
     QVERIFY(reset.roots.isEmpty());
     QVERIFY(reset.customPlaylists.isEmpty());
     QVERIFY(reset.lyricOffsets.isEmpty());
+    qunsetenv("AURORA_DATA_DIR");
+}
+
+void CoreTests::libraryLoadRemovesObsoletePackagedSample()
+{
+    QTemporaryDir temporary;
+    QVERIFY(temporary.isValid());
+    qputenv("AURORA_DATA_DIR", temporary.path().toUtf8());
+
+    const QString sampleRoot =
+        "C:/share/AuroraPlayer-Portable-v1.1.0/Sample Music";
+    const QString samplePath = sampleRoot + "/Aurora Test Signal.wav";
+    const QString realPath = "C:/music/real-song.mp3";
+    LibraryData populated;
+    populated.tracks = {Track::fromPath(samplePath), Track::fromPath(realPath)};
+    populated.roots = {sampleRoot, "C:/music"};
+    populated.customPlaylists.insert("Favorites", {samplePath, realPath});
+    populated.lyricOffsets.insert(samplePath, 500);
+    populated.lyricOffsets.insert(realPath, 250);
+
+    LibraryRepository repository;
+    QString error;
+    QVERIFY2(repository.save(populated, &error), qPrintable(error));
+    const LibraryData migrated = repository.load(&error);
+    QCOMPARE(migrated.tracks.size(), 1);
+    QCOMPARE(migrated.tracks.first().path, realPath);
+    QCOMPARE(migrated.roots, QStringList{"C:/music"});
+    QCOMPARE(migrated.customPlaylists.value("Favorites"), QStringList{realPath});
+    QVERIFY(!migrated.lyricOffsets.contains(samplePath));
+    QCOMPARE(migrated.lyricOffsets.value(realPath), 250LL);
+
+    const LibraryData persisted = repository.load(&error);
+    QCOMPARE(persisted.tracks.size(), 1);
+    QVERIFY(!persisted.roots.contains(sampleRoot));
     qunsetenv("AURORA_DATA_DIR");
 }
 

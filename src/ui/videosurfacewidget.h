@@ -1,27 +1,21 @@
 #pragma once
 
-#include <QImage>
-#include <QWidget>
+#include <QVideoWidget>
 
 class QVideoSink;
 
-class VideoSurfaceWidget : public QWidget
+// Keep decoded frames in Qt's native video renderer. Converting hardware-backed
+// YUV frames to QImage here can produce corrupted green frames on Windows.
+class VideoSurfaceWidget : public QVideoWidget
 {
     Q_OBJECT
 
 public:
     explicit VideoSurfaceWidget(QWidget *parent = nullptr);
 
-    QVideoSink *videoSink() const;
-    void clearFrame();
-
 signals:
     void frameReady(qint64 startTimeMs);
 
-protected:
-    void paintEvent(QPaintEvent *event) override;
-
 private:
     QVideoSink *m_videoSink = nullptr;
-    QImage m_frame;
 };

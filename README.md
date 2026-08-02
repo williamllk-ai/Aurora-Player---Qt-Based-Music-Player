@@ -7,7 +7,8 @@ Aurora Player 是一个基于 Qt 6 Widgets 的桌面音乐播放器。项目完�
 1. 按第 1 节从 VS Code 完成一次干净构建并运行。
 2. 按第 3 节评分表逐项检查。
 3. 需要完整操作步骤时查看 [TEST_PLAN.md](docs/TEST_PLAN.md)。
-4. 参考 [demo/screenshots](demo/screenshots) 中的 01-09 验收截图。
+4. 参考 [demo/screenshots](demo/screenshots) 中的 01-10 验收截图。
+5. 答辩前阅读 [设计报告](docs/DESIGN_REPORT.md)，并打开 [网页演示](presentation/index.html) 与 [5 分钟提词](presentation/PRESENTER_NOTES.md)。
 
 ![PCM 波形、实时 FFT 频谱和同步歌词](demo/screenshots/06-pcm-fft-spectrum.png)
 
@@ -140,20 +141,20 @@ $env:AURORA_FFMPEG = "D:\path\to\ffmpeg.exe"
 
 完整录屏测试步骤见 [docs/TEST_PLAN.md](docs/TEST_PLAN.md)。
 
-## 4. 加分项（最多 +10）
+## 4. PDF 选做评分项对照（最多 +10）
 
-- Karaoke 渐变歌词；外文原文和中文译文作为上下两行同步渐变。
-- `QAudioDecoder` 解码整曲 PCM，生成真实能量波形并支持波形 seek。
-- `QAudioBufferOutput` + 2048 点 Hann FFT，实现 28 段实时频谱、平滑和峰值保持。
-- 网易云音乐风格黑胶唱盘：封面旋转、暂停冻结、唱臂/唱头落针与抬臂动画。
-- MP4/MKV/MOV/M4V/WebM 视频播放。
-- 同名 MP3 与 MV 合并为一个 Track；通过 `MV/Audio` 按钮按当前进度双向切换。
-- 读取专辑封面、歌手和专辑标签。
-- 批量转码，可选格式、码率和采样率，显示总体进度。
-- 暗色/亮色主题运行时切换并记忆。
-- 自建歌单、Add to、Move to、Remove、Delete list，全部持久化。
-- 记住上次歌曲、播放位置、音量和播放模式。
-- `Reset` 带确认提示，只清空应用状态，不删除硬盘媒体文件。
+| PDF 选做类别 | 完成情况 | 实现与验收入口 |
+|---|---|---|
+| 歌词特效 | **已完成** | Classic/Karaoke 多态；外文原文和中文译文上下两行共享同一进度，从左向右同步渐变。 |
+| 音频可视化 / 频谱 | **已完成（高阶）** | `QAudioDecoder` 解码整曲 PCM 得到 RMS/Peak 包络；`QAudioBufferOutput` + 2048 点 Hann FFT 实现 28 段实时频谱。 |
+| MV / 视频播放 | **已完成** | 支持 MP4/MKV/MOV/M4V/WebM；同名 MP3 与 MV 合并为一个 Track，通过 `MV/Audio` 按当前进度切换。 |
+| 封面与标签 | **已完成** | 扫描阶段读取标题、歌手、专辑和封面，导入后立即显示，不必先播放。 |
+| 转码增强 | **已完成** | 批量队列，可选格式、码率和采样率，显示单项与总体进度。 |
+| 多主题 / 换肤 | **已完成** | 暗色/亮色主题运行时切换并记忆。 |
+| 自建歌单 / 分类 | **已完成** | New list、Add to、Move to、Remove、Delete list，全部持久化。 |
+| 记住上次播放 | **已完成** | 恢复歌曲、播放位置、音量、播放模式、主题、歌词渲染模式和 RPM。 |
+
+以上覆盖 PDF 列出的 8 类选做项；加分按评分细则最多计 **+10 分**。此外，根据我个人测试和朋友试用的反馈，还增加了黑胶唱盘与唱臂动画、响应式三栏伸缩、当前歌曲回正、安全 Reset、视频首帧门控、列表滚动位置保持和便携版独立运行等非评分表基础要求。
 
 ## 5. 代码设计说明
 
@@ -162,6 +163,23 @@ $env:AURORA_FFMPEG = "D:\path\to\ffmpeg.exe"
 项目使用了两处多态。第一处是 `PlaybackStrategy`：列表循环、单曲循环和随机播放通过统一接口决定下一首。第二处是 `LyricsRenderer`：Classic 与 Karaoke 渲染器共享绘制接口，界面可在运行时切换。组合用于播放器、波形分析器、歌词组件和黑胶组件之间的协作。难点主要是歌词交互、实时 PCM/FFT 和 Audio/MV 进度切换：歌词组件同时维护播放位置与浏览位置，通过定时器实现三秒回弹；波形后台解码与实时频谱分离，避免阻塞播放；切换 MV 时等待新媒体可 seek 后恢复原位置。
 
 这种拆分降低了界面与业务逻辑的耦合，也便于单元测试、功能替换和后续扩展。
+
+### 5.1 关键技术流程与取舍
+
+```text
+整曲波形：媒体文件 → QAudioDecoder → PCM → RMS/Peak → 可 seek 波形
+实时频谱：播放缓冲 → QAudioBufferOutput → Hann FFT → 28 段频谱
+异步转码：参数/文件队列 → QProcess → FFmpeg → 进度信号 → 界面更新
+Audio/MV：保存 position/state → 切换媒体源 → 可 seek 后定位 → 有效首帧显示
+```
+
+整曲分析、实时播放和外部转码采用不同数据链，避免用视觉模拟代替真实音频数据，也避免在 UI 主线程同步等待。双语歌词、界面伸缩、黑胶交互、当前曲目定位和更稳定的 Audio/MV 切换，是我在完成作业基础要求后，根据实际测试结果提出并继续迭代的功能。
+
+### 5.2 AI 协作说明
+
+我在开工时提供了作业 PDF、samples 目录、测试媒体和自己的 VS Code/CMake 构建方式，并把目标拆成“必做评分项、选做项、目录规范、自动测试和文档”几组可验收任务。Codex 用于辅助检索代码、比较技术方案、生成候选补丁以及执行机械性的构建与回归检查。
+
+开发过程中，我本人持续用真实 MP3/LRC/MP4 构建和操作程序，通过截图与复现步骤指出频谱不明显、双语歌词挤行、列表跳动、控件遮挡、MV 绿屏等问题；我也让朋友测试不同窗口尺寸、分隔线和便携包启动，再把反馈整理成“现象、目标行为、验收条件”交给 AI 辅助修改。每轮结果都由我重新构建、按相同步骤复测并决定接受、继续修改或舍弃，因此最终需求、优先级、测试数据、交互取舍和验收结论由我负责，AI 是实现与排查工具，而不是替代我的测试和判断。
 
 ## 6. 项目结构
 
@@ -178,7 +196,7 @@ music-player/
 ├─ resources/styles/       # 暗色与亮色 QSS
 ├─ tests/                  # Qt 自动测试
 ├─ test_media/             # CC0 测试音频、LRC、许可
-├─ demo/screenshots/       # 01-09 验收截图
+├─ demo/screenshots/       # 01-10 验收截图
 ├─ docs/TEST_PLAN.md       # 完整录屏测试流程
 └─ tools/                  # 命令行构建和测试辅助脚本
 ```
@@ -202,6 +220,7 @@ music-player/
 - [07 歌单、Reset 和音量控件](demo/screenshots/07-library-controls.png)
 - [08 无黑框歌单下拉弹层](demo/screenshots/08-playlist-popup.png)
 - [09 Audio/MV 合并和切换](demo/screenshots/09-audio-mv-switch.png)
+- [10 Aurora 内真实 MV 画面、进度与歌词](demo/screenshots/10-mv-playing.png)
 
 ## 8. 提交内容
 
@@ -210,7 +229,7 @@ music-player/
 - 完整源码与 `CMakeLists.txt`
 - 本 README 和设计说明
 - `docs/TEST_PLAN.md`
-- `demo/screenshots/01-09`
+- `demo/screenshots/01-10`
 - `test_media` 中的自制 WAV、LRC 和许可证
 - 演示录屏，至少展示播放、歌词同步、歌词拖动/跳转和异步转码
 
